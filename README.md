@@ -2,7 +2,7 @@
 
 Estudio web personal y libre para **generación/edición de imagen, vídeo, locución (TTS) y montaje final MP4**, diseñado para ejecutarse **dentro de Google Colab** (compatible con cualquier GPU de tu cuenta: **T4, L4, A100, H100** o modo CPU para pruebas y montaje).
 
-[![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/zurdonman/Studio-ai/blob/arena/f0997b49-studio-ai/Studio_IA_Colab.ipynb)
+[![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/zurdonman/Studio-ai/blob/arena/55ade147-studio-ai/Studio_IA_Colab.ipynb)
 
 ---
 
@@ -11,7 +11,7 @@ Estudio web personal y libre para **generación/edición de imagen, vídeo, locu
 Elige tu GPU en Colab (`Entorno de ejecución → Cambiar tipo de entorno de ejecución`), pega esta celda y pulsa **Play**:
 
 ```python
-import os, subprocess; subprocess.run("rm -rf /content/studio && (git clone -b arena/f0997b49-studio-ai https://github.com/zurdonman/Studio-ai.git /content/studio || git clone https://github.com/zurdonman/Studio-ai.git /content/studio)", shell=True, check=True); os.chdir("/content/studio"); import launch_colab; launch_colab.main()
+import os, subprocess; subprocess.run("rm -rf /content/studio && (git clone -b arena/55ade147-studio-ai https://github.com/zurdonman/Studio-ai.git /content/studio || git clone https://github.com/zurdonman/Studio-ai.git /content/studio)", shell=True, check=True); os.chdir("/content/studio"); import launch_colab; launch_colab.main()
 ```
 
 > **Por qué se ejecuta desde Python en la celda:** así el botón rojo **«⏻ Liberar GPU»** de la aplicación puede llamar a `google.colab.runtime.unassign()` y apagar la máquina de verdad para no gastar créditos.

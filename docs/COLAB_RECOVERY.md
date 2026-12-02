@@ -65,7 +65,7 @@ Comprueba en el explorador de archivos `/content/studio_data/outputs/images` y `
    ```python
    import subprocess
    subprocess.check_call(['git', '-C', '/content/studio', 'pull', '--ff-only',
-                          'origin', 'arena/f0997b49-studio-ai'])
+                          'origin', 'arena/55ade147-studio-ai'])
    print(subprocess.check_output(['git', '-C', '/content/studio', 'rev-parse', '--short', 'HEAD'], text=True))
    ```
 
