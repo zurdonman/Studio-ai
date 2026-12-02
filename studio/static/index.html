@@ -1099,6 +1099,15 @@
                 </div>
               </div>
 
+              <div style="margin-top:12px;border:1px solid var(--border);border-radius:12px;padding:10px;">
+                <div class="row-gap" style="justify-content:space-between;flex-wrap:wrap;">
+                  <label class="field-label" style="margin:0;">🗣️ Diálogo multi-personaje (varias voces)</label>
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-add-lipsync-turn">➕ Añadir turno de voz</button>
+                </div>
+                <p class="muted" style="margin-top:6px;">Un turno por intervención: elige la pista de voz, a qué personaje le toca (izquierda, centro, derecha…) y en qué segundo empieza a hablar. El motor mueve la boca de ese personaje con seguimiento entre fotogramas. Si defines turnos, se usan en lugar de la voz única de arriba.</p>
+                <div id="lipsync-turns" class="form-stack"></div>
+              </div>
+
               <div class="params-grid-2">
                 <div>
                   <label class="field-label">Ambiente de Fondo Opcional (Auto-Ducking)</label>

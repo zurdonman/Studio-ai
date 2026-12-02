@@ -2417,6 +2417,43 @@
       musSel.innerHTML = `<option value="">(Sin música de fondo)</option>` + audioOpts;
       if (prevMus) musSel.value = prevMus;
     }
+
+    // Turnos de diálogo multi-personaje: refrescar el desplegable de voz de cada turno
+    document.querySelectorAll("#lipsync-turns .lipsync-turn").forEach((row) => {
+      const sel = row.querySelector(".turn-voice");
+      if (!sel) return;
+      const prev = sel.value;
+      sel.innerHTML = `<option value="">-- Elige la voz de este turno --</option>` + audioOpts;
+      if (prev) sel.value = prev;
+    });
+  }
+
+  function addLipSyncTurn(prefill = {}) {
+    const wrap = $("lipsync-turns");
+    if (!wrap) return;
+    const row = document.createElement("div");
+    row.className = "lipsync-turn";
+    row.style.cssText = "border:1px solid var(--border);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px;margin-top:8px;";
+    row.innerHTML = `
+      <select class="turn-voice" style="width:100%;"></select>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <select class="turn-face" style="flex:1;min-width:140px;">
+          <option value="largest">👤 Personaje principal</option>
+          <option value="leftmost">⬅️ Izquierda</option>
+          <option value="center">🎯 Centro</option>
+          <option value="rightmost">➡️ Derecha</option>
+        </select>
+        <label class="muted" style="display:flex;align-items:center;gap:4px;">Inicio (s)
+          <input type="number" class="turn-start" min="0" step="0.1" value="${Number(prefill.start_sec) || 0}" style="width:76px;" />
+        </label>
+        <label class="muted" style="display:flex;align-items:center;gap:4px;">Vol
+          <input type="number" class="turn-vol" min="0.1" max="2" step="0.1" value="${Number(prefill.volume) || 1}" style="width:64px;" />
+        </label>
+        <button type="button" class="btn btn-ghost btn-sm turn-remove" title="Quitar este turno">✕</button>
+      </div>`;
+    row.querySelector(".turn-remove").addEventListener("click", () => row.remove());
+    wrap.appendChild(row);
+    if (prefill.voice_audio_rel) row.querySelector(".turn-voice").value = prefill.voice_audio_rel;
   }
 
   function setBaseImage(asset) {
@@ -4222,17 +4259,32 @@
           toast("Selecciona primero la imagen o clip de vídeo de los personajes.", "error");
           return;
         }
-        if (!voiceRel) {
-          toast("Selecciona la pista de voz del personaje.", "error");
+        // Diálogo multi-personaje: cada turno = voz + personaje + segundo de inicio
+        const turns = Array.from(document.querySelectorAll("#lipsync-turns .lipsync-turn"))
+          .map((row) => ({
+            voice_audio_rel: (row.querySelector(".turn-voice") || {}).value || "",
+            target_face: (row.querySelector(".turn-face") || {}).value || "largest",
+            start_sec: Number((row.querySelector(".turn-start") || {}).value || 0),
+            volume: Number((row.querySelector(".turn-vol") || {}).value || 1),
+          }))
+          .filter((t) => t.voice_audio_rel);
+        const incomplete = document.querySelectorAll("#lipsync-turns .lipsync-turn").length - turns.length;
+        if (incomplete > 0) {
+          toast("Hay turnos sin pista de voz: elige el audio o quita ese turno (✕).", "error");
+          return;
+        }
+        const body = turns.length
+          ? { media_rel: mediaRel, dialogue_turns: turns }
+          : { media_rel: mediaRel, voice_audio_rel: voiceRel, target_face: $("lipsync-target-face").value || "largest" };
+        if (!turns.length && !voiceRel) {
+          toast("Selecciona la pista de voz del personaje (o añade turnos de diálogo multi-personaje).", "error");
           return;
         }
         try {
           const res = await api("/api/video/lipsync", {
             method: "POST",
             body: JSON.stringify({
-              media_rel: mediaRel,
-              voice_audio_rel: voiceRel,
-              target_face: $("lipsync-target-face").value || "largest",
+              ...body,
               ambient_rel: ($("lipsync-ambient-select") && $("lipsync-ambient-select").value) || null,
               music_rel: ($("lipsync-music-select") && $("lipsync-music-select").value) || null,
             }),
@@ -4242,6 +4294,9 @@
           toast(e.message, "error");
         }
       });
+    }
+    if ($("btn-add-lipsync-turn")) {
+      $("btn-add-lipsync-turn").addEventListener("click", () => addLipSyncTurn());
     }
 
     // Pestaña 4: Montaje FFmpeg
