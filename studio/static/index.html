@@ -1,0 +1,2071 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Studio IA — Imagen · Vídeo · Voz · Montaje</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- BARRA SUPERIOR DE TELEMETRÍA Y CONTROL DE SESIÓN -->
+  <header class="topbar">
+    <div class="brand-block">
+      <div class="brand-logo">◆</div>
+      <div>
+        <div class="brand-title">STUDIO IA</div>
+        <div class="brand-sub" id="gpu-badge">Detectando hardware...</div>
+      </div>
+    </div>
+
+    <div class="telemetry-strip">
+      <div class="metric-pill" title="Memoria gráfica activa">
+        <span class="metric-label">VRAM</span>
+        <span class="metric-val" id="vram-text">0.0 / 0.0 GB</span>
+        <div class="mini-bar"><div class="mini-fill vram" id="vram-bar" style="width:0%"></div></div>
+      </div>
+
+      <div class="metric-pill" title="Memoria RAM del sistema">
+        <span class="metric-label">RAM</span>
+        <span class="metric-val" id="ram-text">0.0 / 0.0 GB</span>
+        <div class="mini-bar"><div class="mini-fill ram" id="ram-bar" style="width:0%"></div></div>
+      </div>
+
+      <div class="metric-pill" title="Espacio en disco de la sesión actual">
+        <span class="metric-label">Disco libre</span>
+        <span class="metric-val" id="disk-text">-- GB</span>
+        <div class="mini-bar"><div class="mini-fill disk" id="disk-bar" style="width:0%"></div></div>
+      </div>
+
+      <div class="metric-pill memory-guardian" id="memory-guardian-pill" title="Vigila la memoria y libera solo modelos inactivos; nunca borra sus archivos.">
+        <span class="metric-label">🛡 Memoria automática</span>
+        <span class="metric-val" id="memory-guardian-state" role="status">Iniciando…</span>
+        <span class="metric-sub" id="memory-guardian-reserve">Modelos en uso protegidos</span>
+      </div>
+
+      <div class="metric-pill" id="runtime-pill" hidden title="Estado de compatibilidad del proceso del servidor.">
+        <span class="metric-label">⚙ Compatibilidad</span>
+        <span class="metric-val" id="runtime-state" role="status">—</span>
+        <span class="metric-sub" id="runtime-detail">Sin cambios</span>
+      </div>
+
+      <button class="metric-pill clickable" id="btn-open-credits" title="Pulsar para ajustar tu saldo inicial o tarifa por hora">
+        <span class="metric-label">Créditos Colab ⚙</span>
+        <span class="metric-val accent" id="credits-text">100.0 u.</span>
+        <span class="metric-sub" id="credits-sub">0.00 u/h</span>
+      </button>
+    </div>
+
+    <div class="topbar-actions">
+      <a class="btn btn-secondary btn-sm" href="/api/logs/export?format=md" id="btn-export-session-log" title="Descarga un documento .md completo con todo el registro desde que se encendió Studio IA hasta este instante">
+        📄 Imprimir Log
+      </a>
+      <a class="btn btn-ghost btn-sm" href="/api/logs/diagnostics" id="btn-export-diagnostics" title="ZIP con stderr, salida del túnel, señales y RAM; sin pesos y con tokens ocultos. Si la web no abre, usa la celda de rescate del notebook.">
+        🩺 Diagnóstico
+      </a>
+      <button class="btn btn-ghost btn-sm" id="btn-open-mcp-modal" title="Conecta tu agente de terminal (Termux, DeepSeek, Qwen, Claude Code, Codex, Cursor) a Studio IA mediante MCP">
+        🤖 Conectar MCP
+      </button>
+      <button class="btn btn-ghost btn-sm" id="btn-open-hf-token" title="Opcional: conecta tu Token de lectura de Hugging Face para descargas más rápidas y modelos con licencia">
+        🔑 Token HF
+      </button>
+      <button class="btn btn-ghost btn-sm" id="btn-free-all-mem" title="Saca los pesos de la RAM y VRAM sin borrar los modelos descargados del disco">
+        🧹 Liberar RAM/VRAM
+      </button>
+      <a class="btn btn-secondary btn-sm" href="/api/export/zip" id="btn-export-zip" title="Descarga todas tus imágenes, vídeos, voces y montajes en un archivo .zip">
+        📥 Descargar Todo (.zip) <span class="badge-dot" id="unexported-badge" hidden>0</span>
+      </a>
+      <button class="btn btn-danger btn-sm" id="btn-shutdown-gpu" title="Libera memoria y desconecta el entorno de Google Colab para dejar de gastar créditos">
+        ⏻ Liberar GPU
+      </button>
+    </div>
+  </header>
+
+  <!-- BARRA GLOBAL DE PROCESO EN VIVO (0-100% SIEMPRE VISIBLE EN CUALQUIER PANTALLA) -->
+  <div id="global-job-strip" class="global-job-strip" hidden>
+    <div class="gjs-row">
+      <div class="gjs-left">
+        <span class="pulse-ring"></span>
+        <strong id="gjs-title">Ejecutando proceso...</strong>
+        <span class="gjs-step" id="gjs-step">Iniciando...</span>
+      </div>
+      <div class="gjs-right">
+        <span class="gjs-speed" id="gjs-speed"></span>
+        <span class="gjs-elapsed" id="gjs-elapsed">0.0s</span>
+        <span class="gjs-pct" id="gjs-pct">0%</span>
+        <button class="btn btn-sm btn-danger" id="btn-gjs-cancel">Cancelar</button>
+      </div>
+    </div>
+    <div class="progress-track gjs-track">
+      <div class="progress-fill" id="gjs-bar" style="width:0%"></div>
+    </div>
+    <div class="gjs-lastlog" id="gjs-lastlog"></div>
+  </div>
+
+  <!-- BANNERS DE AVISO (CUELGUE / INACTIVIDAD / ESPACIO) -->
+  <div id="alerts-area" class="alerts-area">
+    <div id="hang-banner" class="alert-banner alert-danger" hidden>
+      <div>
+        <strong>⚠️ Posible cuelgue detectado:</strong>
+        <span id="hang-banner-msg">Un proceso lleva más de 30 segundos sin emitir actividad.</span>
+      </div>
+      <button class="btn btn-sm btn-danger" id="btn-cancel-hung">Cancelar proceso</button>
+    </div>
+
+    <div id="idle-banner" class="alert-banner alert-warn" hidden>
+      <div>
+        <strong>⏱️ GPU encendida sin actividad:</strong>
+        <span id="idle-banner-msg">Llevas varios minutos sin ejecutar tareas mientras Colab sigue contabilizando tiempo.</span>
+      </div>
+      <button class="btn btn-sm btn-danger" id="btn-idle-shutdown">Apagar y liberar GPU ahora</button>
+    </div>
+
+    <div id="space-banner" class="alert-banner alert-danger" hidden>
+      <div id="space-banner-content"></div>
+      <button class="btn btn-sm btn-ghost" onclick="document.getElementById('space-banner').hidden = true">Cerrar</button>
+    </div>
+  </div>
+
+  <!-- SELECTOR DE MODO (MODO NORMAL <-> MODO HIGGSFIELD 100% LOCAL COLAB) + PESTAÑAS -->
+  <nav class="main-tabs">
+    <div class="workspace-mode-switch" role="group" aria-label="Modo de trabajo">
+      <button type="button" class="mode-switch-btn active" id="btn-mode-normal" data-mode="normal" title="Flujo técnico paso a paso original de Studio IA">
+        🛠️ Modo Normal
+      </button>
+      <button type="button" class="mode-switch-btn mode-higgsfield-btn" id="btn-mode-higgsfield" data-mode="higgsfield" title="Cinema Studio óptico, presets de cámara Higgsfield, Casting de Personajes, Auto-Director y Smart Reels 9:16 (100% gratis en tu Colab)">
+        🎬 Modo Higgsfield <span class="hf-free-pill">0€ Local</span>
+      </button>
+    </div>
+
+    <div class="normal-tabs-group" id="normal-tabs-group">
+      <button class="tab-btn active" data-tab="tab-image">
+        <span class="step-num">1</span> Imagen · Qwen + LoRAs
+      </button>
+      <button class="tab-btn" data-tab="tab-video">
+        <span class="step-num">2</span> Vídeo · Clips IA / FFmpeg
+      </button>
+      <button class="tab-btn" data-tab="tab-community">🧩 Herramientas de vídeo</button>
+      <button class="tab-btn" data-tab="tab-3d">🧊 Modelos 3D</button>
+      <button class="tab-btn" data-tab="tab-worlds">🌍 Mundos 3D</button>
+      <button class="tab-btn" data-tab="tab-tts">
+        <span class="step-num">3</span> Estudio de Voz
+      </button>
+      <button class="tab-btn" data-tab="tab-music">🎵 DAW · Música</button>
+      <button class="tab-btn" data-tab="tab-montage">
+        <span class="step-num">4</span> Montaje Final · MP4
+      </button>
+    </div>
+
+    <div class="higgsfield-tabs-group" id="higgsfield-tabs-group" hidden>
+      <button type="button" class="hf-subtab-btn active" data-hf-sub="hf-sub-director">🎬 Auto-Director 1-Clic</button>
+      <button type="button" class="hf-subtab-btn" data-hf-sub="hf-sub-cinema">🎥 Cinema Studio Óptico</button>
+      <button type="button" class="hf-subtab-btn" data-hf-sub="hf-sub-motion">🌪️ Higgsfield Motion</button>
+      <button type="button" class="hf-subtab-btn" data-hf-sub="hf-sub-cast">👤 Casting + ✂️ Reels 9:16</button>
+    </div>
+
+    <button class="tab-btn tab-catalog-btn" data-tab="tab-catalog">
+      📦 Catálogo HF y Memoria <span class="loaded-pill" id="nav-loaded-count">0 en VRAM</span>
+    </button>
+  </nav>
+
+  <!-- CONTENIDO PRINCIPAL + MONITOR DE PROCESO LATERAL/INFERIOR -->
+  <main class="workspace-grid">
+    <div class="views-column">
+
+      <!-- ==================== PESTAÑA 1: ESTUDIO DE IMAGEN ==================== -->
+      <section id="tab-image" class="view-panel active">
+        <div class="engine-bar">
+          <div class="engine-bar-info">
+            <span class="status-dot" id="img-engine-dot"></span>
+            <div class="row-gap" style="flex-wrap:wrap;">
+              <strong>Familia de imagen:</strong>
+              <select id="select-image-family" class="inline-select" aria-label="Familia de modelos de imagen"><option value="">Todas las familias</option></select>
+              <label for="select-image-model">Modelo / cuantización:</label>
+              <select id="select-image-model" class="inline-select">
+                <option value="qwen-image-edit-2511-pack" selected>★ Qwen-Image-Edit 2511 (4-bit · Edición + Refs + T2I)</option>
+                <option value="qwen-image-2512-pack">Qwen-Image 2512 (4-bit · Texto→Imagen Puro)</option>
+                <option value="sdxl-turbo-fp16">SDXL Turbo FP16 (Ultraligero · 1–4 pasos)</option>
+              </select>
+              <span class="muted-inline" id="img-engine-state">Comprobando estado...</span>
+            </div>
+          </div>
+          <div class="engine-bar-actions">
+            <button class="btn btn-primary btn-sm" id="btn-prepare-qwen">
+              ⚡ Preparar Modelo Imagen (1 clic)
+            </button>
+            <button class="btn btn-ghost btn-sm" id="btn-unload-image">
+              🧹 Sacar de RAM/VRAM
+            </button>
+          </div>
+          <!-- Progreso 0-100% directo al descargar o cargar el modelo de imagen -->
+          <div id="img-inline-progress" class="inline-engine-progress" hidden>
+            <div class="iep-top">
+              <span id="img-iep-step">Preparando...</span>
+              <span id="img-iep-meta">0%</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="img-iep-bar" style="width:0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="two-col-studio">
+          <!-- Columna Izquierda: Lienzo + Inpainting + Referencias -->
+          <div class="card">
+            <div class="card-header">
+              <h3>Lienzo Base, Inpainting y Referencias</h3>
+              <div class="row-gap">
+                <label class="btn btn-secondary btn-sm file-btn">
+                  📷 Subir imagen
+                  <input type="file" id="input-upload-image" accept="image/*" hidden />
+                </label>
+                <button class="btn btn-ghost btn-sm" id="btn-clear-base-image" title="Usar lienzo limpio desde cero">
+                  ✖ Quitar base
+                </button>
+              </div>
+            </div>
+
+            <!-- Herramientas de máscara Inpainting -->
+            <div class="canvas-toolbar">
+              <button class="tool-chip" id="btn-toggle-mask" title="Activa el pincel para pintar la zona que quieres editar">
+                🖌️ Pintar máscara (Inpainting): <strong id="mask-mode-label">OFF</strong>
+              </button>
+              <div id="mask-controls" class="mask-subcontrols" hidden>
+                <button class="tool-chip active" id="btn-brush-draw">Pintar</button>
+                <button class="tool-chip" id="btn-brush-erase">Goma</button>
+                <label class="inline-slider">
+                  Grosor <input type="range" id="brush-size" min="8" max="120" value="36" />
+                </label>
+                <label class="inline-slider" title="Suavizado del borde al fusionar con la imagen original">
+                  Borde <input type="number" id="mask-feather" min="0" max="40" value="8" class="num-xs" /> px
+                </label>
+                <button class="tool-chip" id="btn-undo-mask" title="Deshacer último trazo">↩</button>
+                <button class="tool-chip" id="btn-clear-mask" title="Borrar toda la máscara">🗑 Limpiar</button>
+              </div>
+            </div>
+
+            <!-- Zona de visualización + dibujo de máscara -->
+            <div class="canvas-stage" id="canvas-stage">
+              <div class="canvas-empty" id="canvas-empty-hint">
+                <p><strong>Sube una imagen</strong> para editar / hacer inpainting, o déjalo vacío para generar sobre lienzo nuevo.</p>
+                <p class="muted">También puedes elegir cualquier imagen generada abajo con un clic.</p>
+              </div>
+              <div class="canvas-wrap" id="canvas-wrap" hidden>
+                <img id="base-preview-img" alt="Imagen base" draggable="false" />
+                <canvas id="mask-canvas"></canvas>
+              </div>
+            </div>
+
+            <!-- Ranuras de referencias multi-imagen -->
+            <div class="refs-section">
+              <div class="refs-header">
+                <span>Referencias adicionales (Multi-Imagen hasta 3, opcionales)</span>
+                <span class="muted">Para combinar ropa, objetos, poses o estilo en Qwen Edit</span>
+              </div>
+              <div class="refs-grid">
+                <div class="ref-slot" data-slot="0">
+                  <div class="ref-preview" id="ref-preview-0"><span>+ Ref 1</span></div>
+                  <div class="ref-actions">
+                    <label class="link-btn">Subir<input type="file" class="ref-file-input" data-slot="0" accept="image/*" hidden /></label>
+                    <button class="link-btn danger ref-clear-btn" data-slot="0">Quitar</button>
+                  </div>
+                </div>
+                <div class="ref-slot" data-slot="1">
+                  <div class="ref-preview" id="ref-preview-1"><span>+ Ref 2</span></div>
+                  <div class="ref-actions">
+                    <label class="link-btn">Subir<input type="file" class="ref-file-input" data-slot="1" accept="image/*" hidden /></label>
+                    <button class="link-btn danger ref-clear-btn" data-slot="1">Quitar</button>
+                  </div>
+                </div>
+                <div class="ref-slot" data-slot="2">
+                  <div class="ref-preview" id="ref-preview-2"><span>+ Ref 3</span></div>
+                  <div class="ref-actions">
+                    <label class="link-btn">Subir<input type="file" class="ref-file-input" data-slot="2" accept="image/*" hidden /></label>
+                    <button class="link-btn danger ref-clear-btn" data-slot="2">Quitar</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Columna Derecha: Parámetros + Salida + Procedencia -->
+          <div class="card">
+            <div class="card-header">
+              <h3>Instrucción y Ajustes</h3>
+              <div class="preset-pills">
+                <button class="chip-preset" data-w="1024" data-h="1024">1:1 (1024)</button>
+                <button class="chip-preset" data-w="1280" data-h="720">16:9 (1280×720)</button>
+                <button class="chip-preset" data-w="768" data-h="1344">9:16 Vertical</button>
+              </div>
+            </div>
+
+            <div class="form-stack">
+              <label class="field-label">Prompt (qué quieres editar, cambiar o crear)</label>
+              <textarea id="img-prompt" rows="3" placeholder="Ej: Cambia la iluminación a atardecer cálido de cine manteniendo el rostro intacto..."></textarea>
+
+              <details class="compact-details">
+                <summary>Prompt negativo y opciones avanzadas</summary>
+                <div class="details-body">
+                  <label class="field-label">Prompt negativo (opcional)</label>
+                  <input type="text" id="img-neg-prompt" placeholder="borroso, deformado, baja calidad, artefactos..." />
+                </div>
+              </details>
+
+              <p class="muted" id="img-resolution-note">La resolución inicial se aplica al seleccionar modelo; puedes modificarla.</p>
+              <div class="params-grid-4">
+                <div>
+                  <label class="field-label">Ancho</label>
+                  <input type="number" id="img-width" value="1024" min="512" max="1536" step="64" />
+                </div>
+                <div>
+                  <label class="field-label">Alto</label>
+                  <input type="number" id="img-height" value="1024" min="512" max="1536" step="64" />
+                </div>
+                <div>
+                  <label class="field-label">Pasos</label>
+                  <input type="number" id="img-steps" value="4" min="1" max="40" step="1" />
+                </div>
+                <div>
+                  <label class="field-label">Guía (CFG)</label>
+                  <input type="number" id="img-cfg" value="4.0" min="0.0" max="15.0" step="0.5" />
+                </div>
+              </div>
+
+              <div class="params-grid-2">
+                <div>
+                  <label class="field-label">Semilla (0 = aleatoria)</label>
+                  <input type="number" id="img-seed" value="0" min="0" step="1" />
+                </div>
+                <div class="checks-box">
+                  <label class="check-row">
+                    <input type="checkbox" id="chk-lightning" checked />
+                    <span>LoRA Lightning (rápido 4 pasos)</span>
+                  </label>
+                  <label class="check-row">
+                    <input type="checkbox" id="chk-nsfw-lora" />
+                    <span>LoRA Extra / NSFW</span>
+                    <button type="button" class="link-btn" id="btn-quick-dl-nsfw" title="Descargar este LoRA opcional desde Hugging Face">(Descargar 0.35 GB)</button>
+                  </label>
+                  <label class="check-row">
+                    <input type="checkbox" id="chk-bt709" checked />
+                    <span>Procesado FFmpeg BT.709 (entrada y salida)</span>
+                  </label>
+                </div>
+
+                <!-- RACK MULTI-LORA APILABLE DE IMAGEN (COHERENCIA PERSONAJE / ENTORNO / CALIDAD / EDICIÓN / ESTILO) -->
+                <div class="lora-rack-box" id="img-lora-rack-box">
+                  <div class="lora-rack-head">
+                    <div class="row-gap" style="flex-wrap:wrap;">
+                      <strong>🧩 LoRAs Apilables (Personaje · Entorno · Calidad · Edición)</strong>
+                      <span class="lora-active-pill" id="img-lora-active-count">0 activos</span>
+                    </div>
+                    <button type="button" class="btn btn-ghost btn-xs" id="btn-clear-img-loras" title="Desmarcar todos los LoRAs creativos">Limpiar</button>
+                  </div>
+                  <div class="lora-group-pills" id="img-lora-group-pills">
+                    <button type="button" class="lora-grp-chip active" data-lgrp="all">Todos</button>
+                    <button type="button" class="lora-grp-chip" data-lgrp="character">👤 Personaje / Ángulos</button>
+                    <button type="button" class="lora-grp-chip" data-lgrp="environment">🌅 Entorno / Luz</button>
+                    <button type="button" class="lora-grp-chip" data-lgrp="quality">✨ Calidad / Piel</button>
+                    <button type="button" class="lora-grp-chip" data-lgrp="style">🎨 Estilo</button>
+                  </div>
+                  <div class="lora-rack-list" id="img-lora-rack-list">
+                    <span class="muted">Cargando LoRAs compatibles con el modelo actual...</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="action-buttons-row">
+                <button class="btn btn-primary btn-lg flex-1" id="btn-run-image">
+                  ✨ Generar / Editar con Qwen
+                </button>
+                <button class="btn btn-secondary" id="btn-run-bt709-cpu" title="Limpia metadatos y normaliza a BT.709 con FFmpeg al instante (no requiere GPU)">
+                  🎬 Normalizar BT.709 (CPU)
+                </button>
+              </div>
+            </div>
+
+            <!-- Resultado actual + Procedencia -->
+            <div class="result-panel" id="img-result-panel">
+              <div class="result-placeholder" id="img-result-empty">
+                Aquí verás la imagen generada junto con su semilla, modelo, tiempo y accesos directos a Vídeo o Montaje.
+              </div>
+              <div id="img-result-content" hidden>
+                <img id="img-result-view" class="result-media" alt="Resultado" />
+                <div class="provenance-box" id="img-provenance"></div>
+                <div class="quick-send-row">
+                  <button class="btn btn-secondary btn-sm" id="btn-res-to-base">🎨 Usar como base</button>
+                  <button class="btn btn-secondary btn-sm" id="btn-res-to-video">🎬 Enviar a Vídeo</button>
+                  <button class="btn btn-primary btn-sm" id="btn-res-to-montage">🎞️ Añadir al Montaje</button>
+                  <a class="btn btn-ghost btn-sm" id="btn-res-download" href="#" download>⬇ Guardar JPG</a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Galería reciente de imágenes -->
+        <div class="card gallery-card">
+          <div class="card-header">
+            <h3>Imágenes Subidas y Generadas</h3>
+            <span class="muted">Haz clic en «Usar base», «Ref», «Vídeo» o «+ Montaje» en cualquier miniatura</span>
+          </div>
+          <div class="asset-strip" id="image-gallery-strip"></div>
+        </div>
+      </section>
+
+      <!-- ==================== PESTAÑA 2: ESTUDIO DE VÍDEO ==================== -->
+      <section id="tab-video" class="view-panel">
+        <div class="engine-bar video-engine-panel">
+          <div class="vep-header-row">
+            <div class="engine-bar-info">
+              <span class="status-dot" id="vid-engine-dot"></span>
+              <div class="row-gap" style="flex-wrap:wrap;">
+                <strong>Familia de vídeo:</strong>
+                <select id="select-video-family" class="inline-select" aria-label="Familia de modelos de vídeo"><option value="">Todas las familias</option></select>
+                <label for="select-video-model">Modelo / cuantización:</label>
+                <select id="select-video-model" class="inline-select"></select>
+                <span class="muted-inline" id="vid-engine-state">Sin cargar en VRAM</span>
+              </div>
+            </div>
+            <div class="engine-bar-actions">
+              <button class="btn btn-primary btn-sm" id="btn-prepare-video">
+                ⚡ Descargar y Cargar Modelo
+              </button>
+              <button class="btn btn-secondary btn-sm" id="btn-vid-jump-hf" title="Abrir el buscador en tiempo real de Hugging Face filtrado para Vídeo">
+                🔍 Buscar más en HF
+              </button>
+              <button class="btn btn-ghost btn-sm" id="btn-unload-video">
+                🧹 Sacar de RAM/VRAM
+              </button>
+            </div>
+          </div>
+
+          <details class="ltx-gguf-callout" id="wan22-panel">
+            <summary><strong>🧪 Wan 2.2 A14B · imagen / texto / inicio-fin (experimental)</strong></summary>
+            <div class="form-stack">
+              <p>Dos recetas con dos expertos high-noise y low-noise: I2V original para imagen a vídeo; Fun InP para texto, imagen o fotograma inicial y final. Vídeo sin audio. Es un motor distinto de Wan Animate para transferir movimiento. Sin validación real en L4/GPU; puede fallar por memoria y no garantiza mejor calidad.</p>
+              <p>La primera ejecución descarga ambos expertos más UMT5 y VAE: Q2 ~17,6 GB, Q4 ~26,3 GB, FP8 ~35,6 GB (GB decimales), más entorno y espacio temporal. FP4 es NVFP4 mixto comunitario; la L4 no tiene FP4 nativo, su compatibilidad aquí no está probada. <a href="https://huggingface.co/Wan-AI/Wan2.2-I2V-A14B" target="_blank" rel="noopener noreferrer">Modelo y licencia</a> · <a href="https://huggingface.co/QuantStack/Wan2.2-I2V-A14B-GGUF" target="_blank" rel="noopener noreferrer">GGUF</a> · <a href="https://huggingface.co/GitMylo/Wan_2.2_nvfp4" target="_blank" rel="noopener noreferrer">NVFP4 mixto</a>.</p>
+              <label>Modelo<select id="wan22-recipe"><option value="i2v">Wan 2.2 I2V A14B</option><option value="fun">Wan 2.2 Fun InP A14B · texto / imagen / inicio-fin</option></select></label>
+              <label>Modalidad<select id="wan22-mode"><option value="i2v">Imagen a vídeo</option><option value="t2v">Texto a vídeo · Fun InP</option><option value="flf2v">Inicio → final · Fun InP</option></select></label>
+              <label>Cuantización<select id="wan22-quant"><option value="q2">GGUF Q2_K</option><option value="q3s">GGUF Q3_K_S</option><option value="q3">GGUF Q3_K_M</option><option value="q4_0">GGUF Q4_0 · Fun</option><option value="q4_1">GGUF Q4_1 · Fun</option><option value="q4s">GGUF Q4_K_S</option><option value="q4" selected>GGUF Q4_K_M</option><option value="q5s">GGUF Q5_K_S</option><option value="q5_0">GGUF Q5_0</option><option value="q5">GGUF Q5_K_M</option><option value="q5_1">GGUF Q5_1</option><option value="q6">GGUF Q6_K</option><option value="q8">GGUF Q8_0</option><option value="fp8">FP8 scaled Comfy</option><option value="nvfp4">NVFP4 mixto comunitario</option></select></label>
+              <label>LoRA de velocidad<select id="wan22-speed"><option value="none">Sin acelerador</option><option value="lightx2v" hidden disabled>LightX2V · 4 pasos · Fun FP8 inicio → final</option></select></label>
+              <p class="muted" id="wan22-speed-note">El acelerador solo aparece para Fun InP FP8 en modo inicio → final. Descarga dos LoRA (~2,45 GB adicionales). Puede perder movimiento; sin pruebas reales en L4.</p>
+              <label>Imagen inicial<select id="wan22-image"><option value="">Selecciona una imagen</option></select></label>
+              <label class="btn btn-secondary btn-sm file-btn">Subir imagen inicial<input type="file" id="wan22-upload" accept="image/*" hidden /></label>
+              <label>Imagen final (solo inicio → final)<select id="wan22-end"><option value="">Selecciona la imagen final</option></select></label>
+              <label class="btn btn-secondary btn-sm file-btn">Subir imagen final<input type="file" id="wan22-end-upload" accept="image/*" hidden /></label>
+              <label>Descripción<textarea id="wan22-prompt" rows="3" maxlength="2000"></textarea></label>
+              <label>Negativo (opcional)<textarea id="wan22-negative" rows="2" maxlength="2000"></textarea></label>
+              <div class="params-grid-4"><label>Ancho<input id="wan22-width" type="number" min="256" max="1280" step="32" value="512" /></label><label>Alto<input id="wan22-height" type="number" min="256" max="1280" step="32" value="320" /></label><label>Fotogramas (4n+1)<input id="wan22-frames" type="number" min="5" max="81" step="4" value="49" /></label><label>Pasos<input id="wan22-steps" type="number" min="4" max="60" value="40" /></label></div>
+              <div class="params-grid-2"><label>CFG<input id="wan22-cfg" type="number" min="1" max="10" step="0.1" value="3.5" /></label><label>Semilla<input id="wan22-seed" type="number" min="0" max="4294967295" value="42" /></label></div>
+              <p class="muted">16 fps, máximo 81 fotogramas (~5 s); imagen ajustada sin recortar con posibles márgenes. Más pasos y resolución requieren mucho tiempo y memoria. Comfy intenta liberar los pesos al terminar y mantener abierto el entorno; ante un fallo de limpieza se cierra por seguridad.</p>
+              <label class="check-row"><input id="wan22-install" type="checkbox" /> Autorizo la preparación y descarga local de la variante seleccionada y sus componentes.</label>
+              <p class="muted">Fun InP es un modelo distinto del I2V original, con pesos propios: <a href="https://huggingface.co/alibaba-pai/Wan2.2-Fun-A14B-InP" target="_blank" rel="noopener noreferrer">modelo y licencia</a> · <a href="https://huggingface.co/QuantStack/Wan2.2-Fun-A14B-InP-GGUF" target="_blank" rel="noopener noreferrer">GGUF</a>. Sin pruebas reales GPU.</p>
+              <button type="button" class="btn btn-primary" id="wan22-run">Generar con Wan 2.2 A14B</button><p id="wan22-feedback" role="status" class="muted"></p>
+            </div>
+          </details>
+
+          <details class="ltx-gguf-callout" id="h3-panel">
+            <summary><strong>🧪 MiniMax H3 GGUF · vídeo con audio (experimental)</strong></summary>
+            <div class="form-stack">
+              <p>Ruta separada de LTX: texto, imagen inicial opcional y fotograma final opcional. Experimental: una generación UD-Q2 terminó en L4, pero no garantiza calidad ni compatibilidad de otros ajustes. El vídeo aparece en la biblioteca. Las duraciones largas y los pasos altos pueden tardar mucho o agotar memoria.</p>
+              <p>La <a href="https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">licencia comunitaria</a> excluye la UE, Reino Unido, EE. UU. y Corea del Sur. El uso personal no elimina esa restricción; solicita una licencia separada cuando corresponda.</p>
+              <label class="check-row"><input type="checkbox" id="h3-license" /> Confirmo que tengo derecho a usar estos modelos en mi territorio, incluida licencia separada cuando corresponda.</label>
+              <label class="field-label">Variante<select id="h3-model"><option value="h3-fl2va-udq2">FL2VA UD-Q2 + encoder Q2 · ~25,1 GiB en archivos</option><option value="h3-fl2va-q4">FL2VA Q4 + encoder Q4 · ~33 GiB en archivos</option></select></label>
+              <p class="muted">Tamaños de archivos, no consumos de RAM/VRAM. Studio intenta descargar un runtime CUDA precompilado y verificado; si no es compatible, compila el motor (necesita nvcc, CMake y git). Después descarga los componentes necesarios. Requiere espacio adicional, CUDA compatible y acceso a internet. Revisa la licencia antes de continuar.</p>
+              <button type="button" class="btn btn-secondary" id="h3-prepare">Preparar variante H3 por adelantado (opcional)</button>
+              <label class="field-label">Descripción<textarea id="h3-prompt" rows="3" maxlength="3000" placeholder="Describe el plano y el audio deseado"></textarea></label>
+              <label class="field-label">Fotograma inicial (opcional)<select id="h3-start"><option value="">— Solo texto —</option></select></label>
+              <label class="btn btn-ghost btn-sm file-btn">Subir imagen inicial<input type="file" id="h3-upload-start" accept="image/*" hidden /></label>
+              <label class="field-label">Fotograma final (opcional, exige inicial)<select id="h3-end"><option value="">— Sin fotograma final —</option></select></label>
+              <label class="btn btn-ghost btn-sm file-btn">Subir imagen final<input type="file" id="h3-upload-end" accept="image/*" hidden /></label>
+              <div class="params-grid-4">
+                <label>Ancho<input type="number" id="h3-width" value="640" min="256" max="768" step="32" /></label>
+                <label>Alto<input type="number" id="h3-height" value="384" min="256" max="768" step="32" /></label>
+                <label>Duración solicitada (s)<input type="number" id="h3-duration" value="5" min="0.9" max="15" step="any" /></label>
+                <label>Pasos<select id="h3-steps"><option value="4">4 · borrador rápido</option><option value="8">8 · rápido</option><option value="12">12</option><option value="16">16</option><option value="20" selected>20 · referencia base</option><option value="25">25</option><option value="30">30</option><option value="50">50 · muy lento</option></select></label>
+              </div>
+              <p class="muted" id="h3-duration-note" role="status">5 s se ajustan a 124 fotogramas: ~5,17 s a 24 fps.</p>
+              <p class="muted">Los fotogramas se redondean hacia arriba a la serie 17n+5; 15 s son 362 fotogramas (~15,08 s). Más duración, resolución y pasos aumentan el tiempo y la memoria; los ajustes largos aún no están probados en L4. Los pasos extra y Q4 pueden mejorar el resultado, pero no garantizan voces claras, diálogo completo ni sincronización.</p>
+              <label class="field-label">Semilla (0 = azar)<input type="number" id="h3-seed" value="0" min="0" max="4294967295" /></label>
+              <label class="check-row"><input type="checkbox" id="h3-offload" checked /> Offload de pesos a CPU (menos presión VRAM, más RAM y tiempo)</label>
+              <p class="muted">El encoder se ejecuta en CPU; CFG 1 y 24 fps. No acepta aquí audio de referencia, LoRA ni prompt negativo. La vigilancia no garantiza evitar OOM súbito. Los pesos quedan en disco; el proceso termina al acabar cada clip.</p>
+              <button type="button" class="btn btn-primary" id="h3-generate">Generar con H3 GGUF</button>
+              <p id="h3-feedback" class="vid-steps-note" role="status" hidden></p>
+            </div>
+          </details>
+
+          <div class="ltx-gguf-callout" id="ltx-gguf-panel" aria-label="LTX 2.3 GGUF Q4 experimental">
+            <div class="ltx-gguf-copy">
+              <strong>✅ LTX 2.3 GGUF Q4 · generación I2V probada en L4</strong>
+              <div class="row-gap"><button type="button" class="btn btn-secondary btn-sm" id="btn-use-tested-ltx">Seleccionar LTX 2.3 GGUF Q4</button></div>
+              <p>Elígelo en la lista de modelos de Vídeo. Si no aparece, desmarca «Mostrar solo modelos con encaje estimado»: la prueba en L4 no evalúa los recursos disponibles de esta sesión. Usa «Preparar» para instalar y descargar; luego «Generar Clip».</p>
+              <p class="muted">Usa duración (1–20 s experimental), fps, ancho y alto (múltiplos de 32; área máxima 768×512), prompt, prompt negativo, semilla e imagen inicial opcional. Duración aproximada por fotogramas 8n+1. Fijos: 8 pasos y CFG 1. No admite fotograma final ni LoRA facial; LTX 2.3 ofrece modos experimentales de audio completo o referencia de voz más abajo. En L4 se probaron 10 y 20 s a 512×320 (20 s con caché). Otras condiciones pueden consumir más memoria, ser rechazadas o fallar.</p>
+              <p class="muted">LTX 2.5 GGUF con Gemma 4 BF16 utiliza un codificador grande (~24,5 GiB); puede superar la memoria. El modo de referencia MSR y audio completo son experimentales, sin prueba de inferencia GPU.</p>
+              <p class="muted">LTX 2.5 GGUF con Gemma 4 Q5 es una receta diferente al modelo FP8. Para descargarla: <a href="https://huggingface.co/elix3r/gemma4-12b-with-proj-ltx-2.5-GGUF" target="_blank" rel="noopener noreferrer">acepta las condiciones de elix3r en Hugging Face</a> y activa en Studio un token de lectura de esa cuenta. Algunas generaciones UD-Q4 + Q5 se completaron en L4; eso no garantiza su calidad ni encaje en esta sesión.</p>
+              <p class="muted">También disponible: <strong>LTX 2.5 22B destilado NVFP4 Comfy DDB + Gemma Q5</strong>, conversión comunitaria experimental. Cuatro clips I2V de unos 10 s completados en una L4 según registro; otros modos y calidad no verificados. La L4 no dispone de FP4 nativo. Requiere acceso a Gemma Q5 y puede fallar por memoria o compatibilidad.</p>
+              <p class="muted">Nueva opción experimental: <strong>LTX 2.5 FP8 Comfy + Gemma 4 GGUF Q5</strong>. El transformer se descarga ya convertido a FP8; no es la conversión desde BF16 de la receta FP8 en memoria. Requiere acceso elix3r, puede usar CPU offload y no se ha validado en GPU/L4. Comienza con un clip de unos 2 s; la presión real puede detener la carga.</p>
+              <p class="muted">LTX 2.5 FP8 en memoria es otro modelo: exige un presupuesto preventivo de 72 GiB de RAM más reserva. Si esta sesión solo tiene 53 GiB de RAM, no podrá cargarse con esta política. No se relajan las guardias.</p>
+              <p class="muted">LTX 2.3 descarga ~24 GiB más dependencias; se requieren licencias LTX y Gemma. Por defecto se intenta conservar Comfy también al cambiar entre recetas compatibles. Las voces constantes no están garantizadas.</p>
+              <p id="ltx-gguf-error" role="alert" hidden></p>
+            </div>
+          </div>
+
+          <div id="comfy-offload-settings" class="ltx-gguf-callout" hidden>
+            <div class="ltx-gguf-copy">
+              <strong>⚙️ Memoria y offload de Comfy (solo LTX GGUF/Comfy)</strong>
+              <p class="muted">Comfy ya intercambia componentes y puede repartir pesos entre RAM y GPU automáticamente. No dispone de dos interruptores totalmente independientes. Estas opciones seleccionan políticas reales de Comfy; el resultado depende del modelo y del runtime.</p>
+              <label for="comfy-vram-mode">Política de capas y VRAM</label>
+              <select id="comfy-vram-mode">
+                <option value="auto">Automático (recomendado para empezar)</option>
+                <option value="lowvram">Capas: lowvram (experimental, VRAM dinámica desactivada)</option>
+                <option value="novram">Capas: novram extremo (muy lento)</option>
+                <option value="highvram">Priorizar GPU: highvram (menos offload, mayor riesgo de OOM)</option>
+              </select>
+              <label class="gpu-compat-toggle"><input type="checkbox" id="comfy-evict-models"> <span>Descarga más agresiva entre modelos hacia RAM</span></label>
+              <label class="gpu-compat-toggle"><input type="checkbox" id="comfy-keep-loaded" checked> <span>Mantener Comfy y cargadores de pesos entre vídeos (experimental)</span></label>
+              <p class="muted">LTX, movimiento y FILM intentan compartir Comfy cuando usan el mismo runtime y política. Al cambiar de modelo se libera la caché anterior; pueden reiniciarse por nodos nuevos, incompatibilidad, presión, cancelación o fallo. Hay una alternativa aislada para Gemma 4. Los cambios entre recetas no están validados en GPU.</p>
+              <p class="muted">Desmarcado no desactiva el offload automático. Lowvram también puede llevar el codificador a CPU; highvram no garantiza que todo permanezca en GPU. Offload suele reducir VRAM a costa de RAM y velocidad. Se aplica al próximo proceso; el vigilante sigue activo y los pesos se conservan en disco.</p>
+            </div>
+          </div>
+
+          <details class="ltx-gguf-callout">
+            <summary>Herramientas comunitarias de vídeo · en estudio</summary>
+            <p class="muted"><a href="https://github.com/neuregex/freefield" target="_blank" rel="noopener noreferrer">Freefield</a> reúne muchos flujos y servidores propios; <a href="https://github.com/AInVFX/ainvfx-paintaplate" target="_blank" rel="noopener noreferrer">Paint a plate</a> edita planos, pero requiere varios modelos y recomienda 32 GB de VRAM. <a href="https://github.com/rhymeas/Creativefield" target="_blank" rel="noopener noreferrer">Creativefield</a> incluye edición visual y un flujo local de retrato hablante con InfiniteTalk. Ninguna está integrada en Studio: se evaluarán adaptadores, licencias y memoria por GPU, también en Colab y equipos locales; no se instalan automáticamente.</p>
+          </details>
+
+          <!-- Filtro rápido por GPU de Google Colab en la propia pestaña de Vídeo -->
+          <div class="gpu-filter-bar">
+            <span class="gpu-filter-label">🎛️ Filtrar por GPU de Colab:</span>
+            <div class="gpu-pills" id="vid-gpu-pills">
+              <button type="button" class="gpu-pill active" data-gpu="auto">⚡ Mi GPU (Auto)</button>
+              <button type="button" class="gpu-pill" data-gpu="T4">T4 · 15 GB</button>
+              <button type="button" class="gpu-pill" data-gpu="L4">L4 · 22.5 GB</button>
+              <button type="button" class="gpu-pill" data-gpu="A100_40">A100 · 40 GB</button>
+              <button type="button" class="gpu-pill" data-gpu="A100_80">A100 / H100 · 80 GB</button>
+            </div>
+            <label class="gpu-compat-toggle">
+              <input type="checkbox" id="chk-vid-only-compat" />
+              <span>Mostrar solo modelos con encaje estimado (GPU + RAM + disco)</span>
+            </label>
+            <small class="muted">L4 y otros perfiles simulan solo la GPU; RAM total y disco son los de esta sesión. Si quieres investigar o probar LTX u otros modelos ocultos, desmarca la casilla. Revisa sus avisos: la estimación no demuestra ni garantiza la carga.</small>
+          </div>
+
+          <!-- Selector visual de modelos de vídeo con pegatina de rendimiento -->
+          <div id="video-model-cards" class="video-model-cards"></div>
+
+          <div id="vid-inline-progress" class="inline-engine-progress" hidden>
+            <div class="iep-top">
+              <span id="vid-iep-step">Preparando...</span>
+              <span id="vid-iep-meta">0%</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="vid-iep-bar" style="width:0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="two-col-studio">
+          <div class="card">
+            <div class="card-header" style="flex-wrap:wrap;gap:8px;">
+              <h3>Modo de Creación de Vídeo</h3>
+              <div class="preset-pills" id="vid-preset-pills">
+                <button type="button" class="vid-preset-chip" id="vid-preset-16-9" data-vw="1280" data-vh="704">16:9 (1280×704)</button>
+                <button type="button" class="vid-preset-chip" id="vid-preset-9-16" data-vw="704" data-vh="1280">9:16 Vertical (704×1280)</button>
+                <button type="button" class="vid-preset-chip" id="vid-preset-1-1" data-vw="960" data-vh="960">1:1 (960×960)</button>
+              </div>
+            </div>
+
+            <div class="form-stack">
+              <!-- Selector prominente de los 3 modos IA + modo CPU FFmpeg -->
+              <div class="video-submode-grid" id="vid-submode-tabs">
+                <button type="button" class="vsub-card active" data-submode="i2v" id="vsub-i2v">
+                  <span class="vsub-icon">🖼️</span>
+                  <span class="vsub-title">Imagen a Vídeo</span>
+                  <span class="vsub-desc">Anima 1 foto inicial</span>
+                </button>
+                <button type="button" class="vsub-card" data-submode="flf2v" id="vsub-flf2v">
+                  <span class="vsub-icon">🎞️</span>
+                  <span class="vsub-title">Frame a Frame</span>
+                  <span class="vsub-desc">Foto Inicial → Foto Final</span>
+                </button>
+                <button type="button" class="vsub-card" data-submode="t2v" id="vsub-t2v">
+                  <span class="vsub-icon">📝</span>
+                  <span class="vsub-title">Texto a Vídeo</span>
+                  <span class="vsub-desc">Solo con descripción</span>
+                </button>
+                <button type="button" class="vsub-card" data-submode="ffmpeg" id="vsub-ffmpeg">
+                  <span class="vsub-icon">⚡</span>
+                  <span class="vsub-title">Cámara FFmpeg</span>
+                  <span class="vsub-desc">Instantáneo · 0 GB GPU</span>
+                </button>
+              </div>
+
+              <!-- Aviso automático si el modelo elegido no soporta el submodo actual -->
+              <div id="vid-submode-compat-banner" class="vid-compat-banner" hidden></div>
+
+              <div id="vid-gguf-reference-info" class="vid-steps-note" role="status" hidden></div>
+
+              <!-- Bloque de selección de fotogramas (1 imagen en I2V, 2 imágenes Inicio→Fin en Frame a Frame) -->
+              <div id="vid-frames-area" class="vid-frames-area">
+                <div class="vid-frame-slot" id="vid-slot-start">
+                  <div class="vfs-head" style="flex-wrap:wrap;gap:5px;">
+                    <strong id="vid-start-label">🖼️ Imagen Inicial</strong>
+                    <div class="row-gap" style="gap:5px;flex-wrap:wrap;">
+                      <label class="btn btn-secondary btn-xs file-btn" title="Sube o reemplaza la imagen inicial">
+                        📤 Subir imagen
+                        <input type="file" id="input-vid-upload-img" accept="image/*" hidden />
+                      </label>
+                      <label class="btn btn-ghost btn-xs file-btn" id="lbl-vid-quick-add-end" title="Sube un segundo fotograma final para que el vídeo termine exactamente en esa pose/escena (activa Frame a Frame)">
+                        🏁 + Foto Final
+                        <input type="file" id="input-vid-quick-end-img" accept="image/*" hidden />
+                      </label>
+                    </div>
+                  </div>
+                  <select id="vid-source-image"></select>
+                  <div class="selected-thumb-box" id="vid-source-preview-box">
+                    <span class="muted">Sube o selecciona una imagen inicial</span>
+                  </div>
+                </div>
+
+                <div class="vid-swap-col" id="vid-swap-col" hidden>
+                  <button type="button" class="btn btn-ghost btn-xs" id="btn-vid-swap-frames" title="Intercambiar Fotograma Inicial y Fotograma Final">
+                    ⇄ Invertir
+                  </button>
+                </div>
+
+                <div class="vid-frame-slot" id="vid-slot-end" hidden>
+                  <div class="vfs-head">
+                    <strong>🏁 Fotograma Final (Destino)</strong>
+                    <label class="btn btn-secondary btn-xs file-btn">
+                      📤 Subir final
+                      <input type="file" id="input-vid-upload-end-img" accept="image/*" hidden />
+                    </label>
+                  </div>
+                  <select id="vid-end-image"></select>
+                  <div class="selected-thumb-box" id="vid-end-preview-box">
+                    <span class="muted">Sube o elige la imagen donde debe terminar el vídeo</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Aviso limpio cuando está en Texto a Vídeo puro -->
+              <div id="vid-t2v-note" class="vid-t2v-note" hidden>
+                📝 <strong>Modo Texto a Vídeo activo:</strong> no necesitas subir ninguna imagen; escribe directamente la escena abajo y el modelo generará el clip desde cero.
+              </div>
+
+              <label class="field-label">Pista de voz / música opcional (se une al MP4)</label>
+              <select id="vid-source-audio"></select>
+              <label class="btn btn-secondary btn-sm file-btn">Subir audio<input id="vid-voice-upload" type="file" accept="audio/*" hidden /></label>
+              <p class="muted">En la ruta normal, esta pista sustituye el audio y no sincroniza labios. En LTX GGUF debes elegir abajo el modo de audio experimental correspondiente.</p>
+
+              <div id="vid-ai-fields">
+                <label class="field-label" id="vid-prompt-label">Prompt de movimiento / escena</label>
+                <textarea id="vid-prompt" rows="2" placeholder="Ej: La cámara se acerca suavemente, brisa ligera en el cabello, iluminación cinematográfica natural..."></textarea>
+                <div id="vid-gguf-guidance" class="vid-gguf-guidance" hidden>
+                  <div id="vid-gguf-voice-wrap" hidden>
+                    <label class="field-label">Audio y voz GGUF · experimental
+                      <select id="vid-gguf-voice-mode">
+                        <option value="none">Audio generado normalmente (sin archivo)</option>
+                        <option value="audio">Audio completo guía el vídeo (1–20 s)</option>
+                        <option value="voice_reference">Voz de referencia para diálogo nuevo (1–15 s)</option>
+                      </select>
+                    </label>
+                    <p class="muted">Selecciona arriba un audio propio o autorizado. Audio completo ajusta la duración y pasa por el VAE: la salida puede variar y no garantiza sincronía. La opción de LTX 2.5 no está probada con GPU. Voz de referencia: LTX 2.3 usa ID-LoRA; LTX 2.5 usa MSR V2 y exige imagen. Ambas rutas pueden fallar por memoria o compatibilidad; ninguna garantiza identidad o labios. No combina ambos modos.</p>
+                  </div>
+                  <label class="check-row"><input type="checkbox" id="vid-gguf-spanish" /> Reforzar que el diálogo sea en español (experimental; no garantiza idioma ni voz).</label>
+                  <label id="vid-gguf-strength-wrap" class="field-label">Fidelidad del primer fotograma (experimental)
+                    <input type="number" id="vid-gguf-strength" min="0.5" max="1" step="0.05" value="1" />
+                  </label>
+                  <p class="muted">Para movimiento, prueba un plano de cuerpo entero y una acción concreta: «camina tres pasos por la cubierta». Una fidelidad menor puede cambiar el primer fotograma y la apariencia; no garantiza más movimiento.</p>
+                  <p class="muted">Para voz, usa frases cortas entre comillas y señala quién habla, por ejemplo: <em>El marinero dice en español: «Vamos hacia el puerto».</em> El modelo puede cambiar el idioma o la voz.</p>
+                </div>
+                <details class="compact-details" style="margin-top:6px;">
+                  <summary>Prompt negativo (por defecto usa el anti-alucinaciones oficial del modelo)</summary>
+                  <div class="details-body">
+                    <input type="text" id="vid-neg-prompt" placeholder="Déjalo vacío para aplicar automáticamente el prompt negativo oficial de Wan / LTX / SANA..." />
+                  </div>
+                </details>
+              </div>
+
+              <!-- Ficha oficial del modelo activo (resolución nativa, segundos, pasos y CFG) -->
+              <div id="vid-official-spec-bar" class="vid-official-spec-bar">
+                <span id="vid-official-spec-text">📘 Ajustes oficiales cargados automáticamente según el modelo.</span>
+                <button type="button" class="btn btn-ghost btn-xs" id="btn-restore-official-vid" title="Volver a poner la resolución, segundos, FPS, pasos y CFG recomendados por los autores del modelo">
+                  🎯 Restaurar Oficiales
+                </button>
+              </div>
+
+              <div id="vid-ffmpeg-fields" hidden>
+                <label class="field-label">Movimiento / transición FFmpeg (instantáneo sin GPU)</label>
+                <select id="vid-motion-style">
+                  <option value="zoom_in">Acercamiento suave (Zoom In)</option>
+                  <option value="zoom_out">Alejamiento suave (Zoom Out)</option>
+                  <option value="pan_right">Paneo / Deslizamiento lateral suave</option>
+                  <option value="none">Plano fijo / Fundido limpio BT.709</option>
+                </select>
+                <label class="check-row" style="margin-top:6px;">
+                  <input type="checkbox" id="chk-ffmpeg-two-frames" />
+                  <span>Usar también Fotograma Final (transición suave entre 2 fotos)</span>
+                </label>
+              </div>
+
+              <p class="muted">Al seleccionar modelo se carga su tamaño inicial según la orientación. Puedes cambiarlo; algunas recetas ajustan el tamaño a la imagen o a restricciones del modelo durante la generación (se indica en el registro).</p>
+              <div class="params-grid-4">
+                <div>
+                  <label class="field-label">Ancho</label>
+                  <input type="number" id="vid-width" value="1280" step="16" min="256" max="1280" />
+                </div>
+                <div>
+                  <label class="field-label">Alto</label>
+                  <input type="number" id="vid-height" value="704" step="16" min="256" max="1280" />
+                </div>
+                <div>
+                  <label class="field-label">Duración (s)</label>
+                  <input type="number" id="vid-duration" value="5.0" step="0.5" min="1" max="10" />
+                </div>
+                <div>
+                  <label class="field-label">FPS</label>
+                  <input type="number" id="vid-fps" value="24" step="1" min="8" max="30" />
+                </div>
+              </div>
+
+              <!-- Panel de Aceleración LoRA + Control Seguro de Pasos con botón Resetear -->
+              <div id="vid-ai-steps-row" class="vid-speed-steps-box">
+                <div class="vid-lora-box" id="vid-lora-box">
+                  <div class="vfs-head">
+                    <label class="field-label" style="margin:0;">⚡ Acelerador LoRA (Vídeo más rápido sobre el mismo modelo)</label>
+                    <button type="button" class="btn btn-secondary btn-xs" id="btn-dl-vid-lora" hidden>
+                      ⬇️ Descargar LoRA
+                    </button>
+                  </div>
+                  <div class="vid-lora-grid">
+                    <select id="vid-lora-select">
+                      <option value="">Sin LoRA acelerador (Modo Oficial Estándar)</option>
+                    </select>
+                    <div id="vid-lora-scale-wrap" hidden>
+                      <label class="field-label" style="margin:0 0 2px;font-size:10.5px;">Fuerza LoRA</label>
+                      <input type="number" id="vid-lora-scale" value="1.0" min="0.2" max="1.5" step="0.05" />
+                    </div>
+                  </div>
+                  <div id="vid-lora-quality-pills" class="vid-lora-quality-pills" hidden>
+                    <button type="button" class="lora-q-pill active" data-lsteps="6" data-lscale="1.0" data-lcfg="1.0" title="Máxima velocidad: 6 pasos en pasada simple (~1.5 min en L4)">
+                      ⚡ Turbo Rápido (6p · ~1.5 min)
+                    </button>
+                    <button type="button" class="lora-q-pill" data-lsteps="10" data-lscale="0.85" data-lcfg="1.0" title="Mayor definición y detalle de texturas manteniendo 1 pasada rápida (~2.3 min en L4)">
+                      ✨ Nitidez Extra (10p · ~2.3 min)
+                    </button>
+                    <button type="button" class="lora-q-pill" data-lsteps="8" data-lscale="0.75" data-lcfg="1.5" title="Activa guía CFG 1.5 + mezcla con modelo base para seguir acciones dinámicas y Frame a Frame con máxima fidelidad (~3.2 min en L4)">
+                      🎯 Máxima Fidelidad Acción/Pose (8p · CFG 1.5)
+                    </button>
+                  </div>
+                </div>
+
+                <!-- RACK MULTI-LORA CREATIVO DE VÍDEO (APILABLE JUNTO AL ACELERADOR DE PASOS) -->
+                <div class="lora-rack-box" id="vid-extra-lora-box" style="margin-top:8px;">
+                  <div class="lora-rack-head">
+                    <div class="row-gap" style="flex-wrap:wrap;">
+                      <strong>🧩 + LoRAs de Coherencia, Entorno, Calidad y Cámara (Apilables)</strong>
+                      <span class="lora-active-pill" id="vid-extra-lora-count">0 activos</span>
+                    </div>
+                    <button type="button" class="btn btn-ghost btn-xs" id="btn-clear-vid-extra-loras">Limpiar</button>
+                  </div>
+                  <div class="lora-rack-list" id="vid-extra-lora-list">
+                    <span class="muted">Selecciona un modelo de vídeo para ver sus LoRAs creativos compatibles...</span>
+                  </div>
+                </div>
+
+                <div class="vid-steps-ctrl">
+                  <div class="vid-steps-head">
+                    <label class="field-label" style="margin:0;">🎚️ Pasos IA (influyen en detalle vs tiempo)</label>
+                    <div class="vid-steps-quick">
+                      <button type="button" class="btn btn-ghost btn-xs" id="btn-steps-fast-safe" title="Bajar a un número de pasos más rápido pero dentro de la zona segura sin deformar">
+                        ⚡ Rápido seguro (28)
+                      </button>
+                      <button type="button" class="btn btn-secondary btn-xs" id="btn-reset-vid-steps" title="Volver al número de pasos y CFG predeterminados recomendados">
+                        ↺ Resetear pasos
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="vid-steps-slider-row">
+                    <input type="range" id="vid-steps-slider" min="4" max="55" step="1" value="45" />
+                    <input type="number" id="vid-steps" value="45" min="4" max="60" style="width:74px;text-align:center;font-weight:700;" />
+                  </div>
+
+                  <div id="vid-steps-safety-note" class="vid-steps-note ok">
+                    ✅ Valor predeterminado oficial (45 pasos): máxima fidelidad anatómica sin deformaciones (~18 min en GPU L4).
+                  </div>
+                </div>
+
+                <div class="params-grid-2" style="margin-top:6px;">
+                  <div>
+                    <label class="field-label">Guía (CFG)</label>
+                    <input type="number" id="vid-cfg" value="5.0" min="1.0" max="12.0" step="0.5" />
+                  </div>
+                  <div>
+                    <label class="field-label">Semilla (0 = azar)</label>
+                    <input type="number" id="vid-seed" value="0" min="0" />
+                  </div>
+                </div>
+              </div>
+
+              <button class="btn btn-primary btn-lg" id="btn-run-video">
+                🎬 Generar Clip de Vídeo
+              </button>
+              <p id="vid-gguf-feedback" class="vid-steps-note" role="status" hidden></p>
+              <div id="vid-gguf-live-progress" class="gguf-live-progress" role="status" aria-live="polite" hidden>
+                <div class="gguf-progress-header"><strong id="vid-gguf-live-title">Tarea GGUF</strong><span id="vid-gguf-live-pct">0%</span></div>
+                <div class="progress-track"><div id="vid-gguf-live-bar" class="progress-fill" style="width:0%"></div></div>
+                <div id="vid-gguf-live-step" class="gguf-progress-step"></div>
+                <div class="muted">Porcentaje global estimado; la etapa indica los pasos reales cuando el motor los comunica.</div>
+                <div id="vid-gguf-live-speed" class="muted"></div>
+                <button type="button" class="btn btn-danger btn-sm" id="btn-cancel-gguf">Cancelar tarea GGUF</button>
+              </div>
+
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>Previsualización del Clip</h3>
+            </div>
+            <div class="result-panel">
+              <div class="result-placeholder" id="vid-result-empty">
+                El clip MP4 generado aparecerá aquí con su duración real, resolución, FPS y botón para añadirlo al montaje.
+              </div>
+              <div id="vid-result-content" hidden>
+                <video id="vid-result-player" class="result-media" controls playsinline></video>
+                <p id="vid-playback-error" class="muted" role="alert" hidden>No se pudo reproducir el vídeo aquí. Prueba «Guardar MP4»; si tampoco se descarga, comprueba la conexión y actualiza la biblioteca.</p>
+                <div class="provenance-box" id="vid-provenance"></div>
+                <div class="quick-send-row">
+                  <button class="btn btn-primary btn-sm" id="btn-vid-to-montage">🎞️ Añadir al Montaje</button>
+                  <a class="btn btn-ghost btn-sm" id="btn-vid-download" href="#" download>⬇ Guardar MP4</a>
+                </div>
+              </div>
+            </div>
+
+            <div class="row-gap" style="align-items:center;justify-content:space-between;">
+              <h4 class="sub-heading">Clips Generados</h4>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-refresh-clips">Actualizar clips</button>
+            </div>
+            <p class="muted">Pulsa «Ver» para abrir un clip o «Descargar» para guardarlo en tu dispositivo. Los archivos de Colab pueden perderse al finalizar la sesión.</p>
+            <div class="asset-strip" id="video-gallery-strip"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PESTAÑA 3: VOCES Y AUDIO (TTS) ==================== -->
+      <section id="tab-3d" class="view-panel">
+        <div class="card form-stack">
+          <div class="card-header"><h2>🧊 Imagen a 3D local</h2></div>
+          <p>Convierte una imagen en una malla descargable o, con Idol, un splat PLY. Estas rutas experimentales usan entornos aislados, automáticos o manuales según el motor, no ComfyUI; requieren GPU NVIDIA con medición de VRAM y no se ha validado inferencia con GPU. Las variantes ONNX usan CUDA del servidor, no WebGPU del navegador; producen mallas aproximadas sin textura y no han sido probadas con pesos reales. Configuración: <code>docs/MODELOS_3D.md</code>.</p>
+          <p><strong>Importante:</strong> Las licencias Hunyuan 3D 2.0/2mini y 2.1 excluyen UE, Reino Unido y Corea del Sur. No las uses sin derechos adicionales aplicables; revisa los términos antes de ejecutar.</p>
+          <label class="field-label" for="model3d-image">Imagen de referencia</label>
+          <div class="row-gap"><select id="model3d-image" class="flex-1"></select><label class="btn btn-secondary btn-sm file-btn">Subir imagen<input id="model3d-upload" type="file" accept="image/*" hidden /></label></div>
+          <label class="field-label" for="model3d-engine">Motor experimental</label>
+          <select id="model3d-engine"><option value="sf3d">Stable Fast 3D · GLB texturizado</option><option value="triposr">TripoSR · GLB con color de vértice</option><option value="hunyuan2">Hunyuan3D 2.0</option><option value="hunyuanmini">Hunyuan3D 2mini</option><option value="hunyuan21">Hunyuan3D 2.1</option><option value="trellis2">TRELLIS.2-4B</option><option value="idol">Idol · splat PLY</option></select>
+          <p id="model3d-runtime" class="muted" role="status">Consultando configuración…</p>
+          <label class="field-label" for="model3d-variant">Variante / runtime</label><select id="model3d-variant"><option value="base">Oficial / base</option></select>
+          <label class="check-row"><input type="checkbox" id="model3d-texture" checked /> Hunyuan: ejecutar también Paint (más VRAM y dependencias)</label>
+          <div class="params-grid-2"><div><label class="field-label" for="model3d-steps">Pasos (Hunyuan / Idol)</label><input id="model3d-steps" type="number" min="1" max="100" value="30" /></div><div><label class="field-label" for="model3d-seed">Semilla</label><input id="model3d-seed" type="number" min="0" max="4294967295" value="42" /></div></div>
+          <label class="field-label" for="model3d-idol-mode">Idol: tipo de imagen</label><select id="model3d-idol-mode"><option value="synthetic">Render / imagen generada</option><option value="real">Fotografía</option></select>
+          <label class="field-label" for="model3d-resolution">Resolución de textura (SF3D / TRELLIS.2)</label>
+          <select id="model3d-resolution"><option value="512">512</option><option value="1024" selected>1024</option><option value="2048">2048</option></select>
+          <label class="check-row"><input type="checkbox" id="model3d-license" /> He revisado las licencias y tengo derecho a usar el modelo y sus dependencias.</label>
+          <p class="muted">Si pulsas Generar sin haber preparado un motor compatible, Studio lo preparará primero. Preparar descarga código, dependencias y algunos pesos; puede requerir compilación CUDA y mucho espacio. Pesos gated requieren acceso y token HF; algunos se descargan al generar.</p>
+          <button class="btn" type="button" id="model3d-prepare">Preparar motor seleccionado</button>
+          <button class="btn btn-primary" type="button" id="model3d-run">Generar 3D experimental</button>
+          <p id="model3d-feedback" class="muted" role="status">El progreso y la cancelación aparecen en el monitor. Los resultados se guardan en esta biblioteca y en el ZIP.</p>
+          <h3>Resultados 3D</h3><div id="model3d-results" class="form-stack muted">Aún no hay modelos.</div>
+        </div>
+        <div class="card form-stack"><h2>Catálogo 3D y variantes</h2>
+          <p class="muted">Adaptadores experimentales: la instalación puede ser automática o manual según la variante. Consulta licencias y restricciones territoriales; no se ha validado inferencia GPU.</p>
+          <div id="model3d-catalog" class="form-stack">Cargando catálogo…</div>
+        </div>
+      </section>
+
+      <section id="tab-worlds" class="view-panel">
+        <div class="card form-stack"><h2>🌍 Mundos y escenarios 3D</h2>
+          <p>Rutas experimentales con entornos independientes; SHARP, WorldMirror, WorldGen y WorldSplat admiten preparación automática experimental; los demás requieren instalación manual. HY-World completo requiere un servicio vLLM externo de confianza que recibe datos de la escena. Sin validación de inferencia GPU; la primera ejecución puede descargar varios modelos. Lee <code>docs/MUNDOS_3D.md</code>.</p>
+          <p><strong>Licencias:</strong> Apple SHARP es para investigación no comercial. HunyuanWorld/Mirror y HY-World 2.0 excluyen UE, Reino Unido y Corea del Sur. WorldGen y WorldSplat tienen dependencias con términos propios.</p>
+          <label class="field-label" for="world-engine">Motor</label><select id="world-engine"><option value="sharp">Apple SHARP · foto a splat</option><option value="worldgen">WorldGen · texto/imagen a mundo</option><option value="mirror">HunyuanWorld-Mirror · reconstrucción</option><option value="mirror2">WorldMirror 2.0 · reconstrucción</option><option value="world2">HY-World 2.0 · generación completa desde panorama</option><option value="world1">HunyuanWorld 1.0 · capas</option><option value="worldsplat">WorldSplat · texto a splat</option></select>
+          <label for="world-variant">Variante de WorldSplat</label><select id="world-variant"><option value="base">Normal · vídeo a mundo</option><option value="fast">DiffSplat · objeto rápido, no mundo navegable</option></select>
+          <p id="world-runtime" class="muted" role="status">Consultando configuración…</p>
+          <label class="field-label" for="world-images">Imágenes de referencia (Ctrl/Cmd para varias; solo Mirror admite varias)</label><select id="world-images" multiple size="4"></select>
+          <button class="btn btn-secondary btn-sm" type="button" id="world-clear">Quitar selección de imágenes</button>
+          <label class="btn btn-secondary btn-sm file-btn">Subir imagen<input id="world-upload" type="file" accept="image/*" hidden /></label>
+          <label class="field-label" for="world-prompt">Descripción de la escena (WorldGen, World 1.0 y WorldSplat)</label><textarea id="world-prompt" rows="3"></textarea>
+          <div class="params-grid-2"><div><label class="field-label" for="world-seed">Semilla (solo motores que la admiten)</label><input id="world-seed" type="number" min="0" max="4294967295" value="42" /></div><div><label class="check-row"><input type="checkbox" id="world-low-vram" checked /> WorldGen low VRAM</label><label class="check-row"><input type="checkbox" id="world-mesh" /> WorldGen: malla en lugar de splat</label><label class="check-row"><input type="checkbox" id="world-fp8" /> World 1.0 FP8</label></div></div>
+          <label class="check-row"><input type="checkbox" id="world-license" /> He revisado y acepto las licencias aplicables y tengo derecho a usar los componentes.</label>
+          <p class="muted">Al generar, Studio preparará primero los motores compatibles si es necesario. Preparar puede descargar y compilar dependencias grandes. WorldGen usa Python 3.11; SHARP usa Python 3.13 y descarga sus pesos al generar; WorldMirror necesita Python 3.10 y WorldMirror 2.0 Python 3.11; ambas necesitan CUDA compatible. Revisa acceso, licencias y espacio.</p>
+          <button class="btn" type="button" id="world-prepare">Preparar motor seleccionado</button>
+          <button class="btn btn-primary" type="button" id="world-run">Generar o reconstruir mundo experimental</button>
+          <p id="world-feedback" class="muted" role="status">Consulta el monitor para el progreso y cancelación.</p>
+          <h3>Resultados</h3><div id="world-results" class="form-stack muted">Aún no hay mundos.</div>
+        </div>
+        <div class="card form-stack"><h2>🌍 Mundos 3D · motores y formatos</h2><p class="muted">Adaptadores experimentales, con preparación automática o manual según el motor. Sin inferencia GPU validada; revisa las licencias antes de elegir.</p><div id="world-catalog" class="form-stack">Cargando catálogo…</div><p>Los pases depth y normales son estimaciones, no garantizan coincidencia exacta en un editor de imagen. Para composición 3D se necesita un editor externo como Blender.</p></div>
+      </section>
+
+      <section id="tab-community" class="view-panel">
+        <div class="card"><div class="card-header"><h2>Herramientas de vídeo</h2></div>
+          <p>Funciones por tarea. Las integraciones comunitarias no terminadas están señaladas: no se descargan ni ejecutan al abrir este menú.</p>
+          <details id="motion-panel"><summary><strong>💃 Transferir movimiento desde vídeo</strong> — tres rutas experimentales</summary>
+            <div class="form-stack">
+              <p><strong>Experimental:</strong> Wan Q4 ha completado una prueba corta en L4; la continuación larga y los demás motores siguen sin validar. La primera ejecución descarga varios GB y prepara Comfy. Usa imagen y vídeo autorizados; los resultados pueden variar.</p>
+              <label class="field-label" for="motion-engine">Motor</label>
+              <select id="motion-engine"><option value="wan">Wan Animate 2 · imagen + movimiento directo</option><option value="scail">SCAIL-2 · imagen + movimiento y máscaras SAM</option><option value="ltx">LTX 2.3 · Union Control por bordes</option></select>
+              <p id="motion-engine-note" class="muted"></p>
+              <div class="params-grid-2"><div><label class="field-label" for="motion-image">Imagen de referencia (personajes y escena)</label><div class="row-gap"><select class="flex-1" id="motion-image"></select><label class="btn btn-secondary btn-sm file-btn">Subir<input id="motion-image-upload" type="file" accept="image/*" hidden /></label></div></div>
+                <div><label class="field-label" for="motion-video">Vídeo que guía el movimiento</label><div class="row-gap"><select class="flex-1" id="motion-video"></select><label class="btn btn-secondary btn-sm file-btn">Subir<input id="motion-video-upload" type="file" accept="video/*" hidden /></label></div></div></div>
+              <label class="field-label" for="motion-quant">Variante del modelo principal</label><select id="motion-quant"></select>
+              <p class="muted">Los tamaños de los modelos son archivos, no uso de RAM/VRAM. Los componentes comunes y temporales ocupan espacio adicional. Una cuantización más baja puede perder calidad.</p>
+              <label class="field-label" for="motion-prompt">Descripción de personajes y escena</label><textarea id="motion-prompt" rows="3" placeholder="Dos personas bailan en una plaza al atardecer..."></textarea>
+              <label class="field-label" for="motion-negative">Prompt negativo (opcional)</label><textarea id="motion-negative" rows="2" placeholder="Dedos deformados, rostros borrosos..."></textarea>
+              <fieldset><legend class="field-label">Formato del vídeo</legend>
+                <div class="params-grid-2">
+                  <label class="check-row"><input type="radio" name="motion-aspect" value="default" checked /> Predeterminado · 512×320</label>
+                  <label class="check-row"><input type="radio" name="motion-aspect" value="portrait" /> Vertical · móvil</label>
+                  <label class="check-row"><input type="radio" name="motion-aspect" value="landscape" /> Horizontal · ordenador</label>
+                  <label class="check-row"><input type="radio" name="motion-aspect" value="manual" /> Personalizado</label>
+                </div>
+              </fieldset>
+              <div class="params-grid-2"><div><label class="field-label" for="motion-width">Ancho</label><input id="motion-width" type="number" value="512" min="256" max="768" step="32" /></div><div><label class="field-label" for="motion-height">Alto</label><input id="motion-height" type="number" value="320" min="256" max="768" step="32" /></div></div>
+              <p id="motion-aspect-note" class="muted">La foto y el vídeo guía se ajustan completos sin recortar; pueden aparecer márgenes grises si sus proporciones no coinciden. La IA aún puede modificar el encuadre.</p>
+              <div class="params-grid-2"><div><div id="motion-duration-wrap"><label class="field-label" for="motion-duration">Duración en segundos (Wan)</label><input id="motion-duration" type="number" min="0.041667" max="86400" step="any" value="2" /></div><div id="motion-frames-wrap" hidden><label class="field-label" for="motion-frames">Segmento a 24 fps</label><select id="motion-frames"><option value="25">25 fotogramas · ~1 s</option><option value="49" selected>49 fotogramas · ~2 s</option><option value="81">81 fotogramas · ~3,4 s</option></select></div></div><div><label class="field-label" for="motion-strength">Fuerza de control</label><input id="motion-strength" type="number" min="0" max="2" step="0.1" value="1" /></div></div>
+              <p id="motion-duration-note" class="muted">Wan redondea al fotograma más próximo a 24 fps. Para vídeos largos encadena segmentos experimentales; pueden aparecer cortes o cambios de identidad. La guía debe cubrir toda la duración; salida sin audio. Máximo técnico: 24 horas.</p>
+              <div class="params-grid-2"><div><label class="field-label" for="motion-steps">Pasos (Wan / SCAIL)</label><input id="motion-steps" type="number" value="10" min="1" max="50" /></div><div><label class="field-label" for="motion-cfg">CFG (Wan / SCAIL)</label><input id="motion-cfg" type="number" value="1" min="0" max="10" step="0.5" /></div></div>
+              <div class="params-grid-2"><div><label class="field-label" for="motion-seed">Semilla</label><input id="motion-seed" type="number" min="0" max="4294967295" value="42" /></div><div><label class="field-label" for="motion-offload">Política de memoria Comfy</label><select id="motion-offload"><option value="auto">Automática</option><option value="lowvram">Low VRAM</option><option value="novram">Offload máximo</option><option value="highvram">High VRAM</option></select></div></div>
+              <label class="check-row"><input type="checkbox" id="motion-evict" /> Descarga agresiva entre modelos</label>
+              <div id="motion-sam-options" hidden><label class="field-label" for="motion-person">Objeto a seguir con SAM 3.1 (inglés)</label><input id="motion-person" value="human" /><label class="check-row"><input type="checkbox" id="motion-sam-license" /> Acepto la <a href="https://huggingface.co/Comfy-Org/sam3.1/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">licencia SAM 3.1</a> y tengo derecho a usar este modelo.</label></div>
+              <button type="button" id="motion-run" class="btn btn-primary">Generar movimiento experimental</button>
+              <p id="motion-feedback" class="muted" role="status">Sigue el progreso, los errores y la cancelación en el monitor. El resultado se guarda en Vídeo.</p>
+              <video id="motion-result" class="result-media" controls playsinline hidden></video>
+            </div>
+          </details>
+          <details><summary><strong>👄 Doblaje de clips · Freefield Dub</strong> — pendiente</summary>
+            <p>Freefield Dub todavía no está integrado ni validado. No confundir la sustitución de audio con doblaje con labios generados.</p>
+            <p>Alternativa ya disponible: EDTalk anima la boca usando una pista de voz existente; no es Dub-It y sus resultados pueden variar.</p>
+            <button class="btn btn-secondary btn-sm community-lipsync" type="button">Abrir EDTalk en Estudio de Voz</button>
+          </details>
+          <details><summary><strong>🗣️ Retrato parlante · Creativefield InfiniteTalk</strong> — pendiente</summary>
+            <p>InfiniteTalk todavía no está integrado ni validado. Su código es GPL-3.0-only; sus modelos y workflows tienen condiciones propias.</p>
+            <p>Alternativa ya disponible: EDTalk acepta imagen y audio, pero no es InfiniteTalk.</p>
+            <button class="btn btn-secondary btn-sm community-lipsync" type="button">Abrir EDTalk en Estudio de Voz</button>
+          </details>
+          <details><summary><strong>🎨 Edición de plano · Paint a plate</strong> — pendiente</summary>
+            <p>La pintura y propagación sobre vídeo aún no están integradas. Requieren adaptar y auditar nodos, rutas, pesos y licencias; no se anuncia como disponible.</p>
+            <button class="btn btn-secondary btn-sm" type="button" id="community-image">Abrir edición de imagen existente</button>
+          </details>
+          <details><summary><strong>🔊 Sonido para vídeo · V2A</strong> — modelos locales experimentales</summary>
+            <div class="form-stack">
+              <p>Genera efectos y ambiente a partir de un vídeo local, también de Wan. No es doblaje V2S: no garantiza voz inteligible, frases, labios ni sincronización perfecta. El original nunca se modifica.</p>
+              <p>El sonido cubre todo el clip en tramos de hasta 8 s, recargando el modelo para cada uno; pueden oírse cortes entre tramos. Los clips largos tardan más y requieren más espacio temporal. Se recodifica el vídeo de salida; si ya tiene audio, solo se reemplaza en la copia y con autorización. Primera ejecución: preparación automática y descarga de unos 10 GB para MMAudio o 19 GB para ControlFoley, más dependencias. GPU NVIDIA CUDA con BF16; no validado en L4/G4.</p>
+              <label class="field-label" for="v2a-engine">Modelo local</label><select id="v2a-engine"><option value="mmaudio">MMAudio V2 · vídeo y texto</option><option value="controlfoley">ControlFoley · vídeo y texto (experimental)</option><option value="thinksound">ThinkSound light · vídeo y texto (experimental)</option><option value="prismaudio">PrismAudio · vídeo y texto (experimental, GPU grande)</option></select>
+              <p>ControlFoley usa vídeo y texto, no audio de referencia. ThinkSound requiere ~24,5 GB de pesos más dependencias; PrismAudio ~11 GB más dependencias JAX. Ambos usan 24 pasos fijos y no utilizan texto negativo. El prompt se usa como descripción, no se genera automáticamente una cadena de razonamiento. PrismAudio exige una GPU mucho mayor que L4 en esta receta, acceso a T5Gemma y aceptación de sus términos en Hugging Face. La preparación puede fallar si faltan acceso, espacio o dependencias.</p>
+              <p><strong>Licencias:</strong> pesos <a href="https://huggingface.co/hkchengrex/MMAudio/blob/main/README.md" target="_blank" rel="noopener noreferrer">MMAudio</a> y <a href="https://github.com/xiaomi-research/controlfoley#-license" target="_blank" rel="noopener noreferrer">ControlFoley</a> CC BY-NC 4.0; el CLIP de Apple que necesita está limitado a <a href="https://huggingface.co/apple/DFN5B-CLIP-ViT-H-14-378/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">investigación científica no comercial</a>. Uso personal sin más no basta. El código adaptado EDM2 es <a href="https://github.com/hkchengrex/MMAudio/blob/974010a026c731054592d8f777218bd9d85a6c24/mmaudio/ext/autoencoder/edm2_utils.py" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>; BigVGAN y demás componentes tienen sus propios términos. Si no cumples esa finalidad, no uses esta receta.</p>
+              <label class="field-label" for="v2a-input">Vídeo de la biblioteca o subido</label>
+              <div class="row-gap"><select id="v2a-input" class="flex-1"></select><label class="btn btn-secondary btn-sm file-btn">Subir vídeo<input id="v2a-upload" type="file" accept="video/*" hidden /></label></div>
+              <label class="field-label" for="v2a-prompt">Sonidos deseados (opcional; preferiblemente en inglés)</label><textarea id="v2a-prompt" maxlength="1000" placeholder="Footsteps on gravel, wind in the trees"></textarea>
+              <label class="field-label" for="v2a-negative">Sonidos a evitar (opcional)</label><input id="v2a-negative" maxlength="1000" />
+              <div class="params-grid-2"><div><label class="field-label" for="v2a-steps">Pasos</label><input id="v2a-steps" type="number" min="10" max="50" value="25" /></div><div><label class="field-label" for="v2a-seed">Semilla</label><input id="v2a-seed" type="number" min="0" max="4294967295" value="42" /></div></div>
+              <label class="check-row"><input type="checkbox" id="v2a-replace" /> Si ya existe audio, sustituirlo solo en la copia generada</label>
+              <p><strong>ThinkSound:</strong> revisa los términos de <a href="https://github.com/QwenAudio/ThinkSound/blob/4e2cfd57efaaf40c90460d8111b6a3c1e7dfb2f0/README.md" target="_blank" rel="noopener noreferrer">ThinkSound</a>, <a href="https://huggingface.co/facebook/metaclip-h14-fullcc2.5b" target="_blank" rel="noopener noreferrer">MetaCLIP CC BY-NC 4.0</a> y la <a href="https://github.com/QwenAudio/ThinkSound/blob/4e2cfd57efaaf40c90460d8111b6a3c1e7dfb2f0/third_party/LICENSE_StabilityAI.md" target="_blank" rel="noopener noreferrer">licencia Stability del VAE</a>. Powered by Stability AI.</p>
+              <label class="check-row" id="v2a-research-label"><input type="checkbox" id="v2a-license" /> Confirmo que mi uso cumple la finalidad de investigación científica no comercial de Apple y acepto las licencias de los componentes</label>
+              <label class="check-row" id="v2a-think-label" hidden><input type="checkbox" id="v2a-think-license" /> He leído y acepto las licencias de ThinkSound, MetaCLIP, Stability y demás componentes para mi uso no comercial.</label>
+              <p><strong>PrismAudio:</strong> sus autores lo destinan a <a href="https://huggingface.co/FunAudioLLM/PrismAudio" target="_blank" rel="noopener noreferrer">investigación y educación</a>; el uso personal no necesariamente cumple esa finalidad. Revisa también <a href="https://huggingface.co/google/t5gemma-l-l-ul2-it" target="_blank" rel="noopener noreferrer">T5Gemma y su acceso condicionado</a>, <a href="https://huggingface.co/google/videoprism-lvt-large-f8r288" target="_blank" rel="noopener noreferrer">VideoPrism</a> y los términos del VAE Stability. Si no cumples las condiciones, no lo uses.</p>
+              <label class="check-row" id="v2a-prism-label" hidden><input type="checkbox" id="v2a-prism-license" /> Confirmo que mi finalidad cumple las condiciones de investigación/educación y acepto las licencias de PrismAudio y sus componentes.</label>
+              <label class="check-row"><input type="checkbox" id="v2a-install" /> Autorizo la instalación de dependencias y descarga local de los modelos necesarios</label>
+              <button class="btn btn-primary" type="button" id="v2a-run">Generar sonido local (experimental)</button>
+              <p class="muted" id="v2a-feedback" role="status">El progreso, la cancelación y los errores aparecen en el monitor; el resultado se guarda en Vídeo.</p>
+              <video id="v2a-result" class="result-media" controls playsinline hidden></video>
+            </div>
+          </details>
+          <details><summary><strong>🎞️ Suavizado · FILM 2x</strong> — experimental</summary>
+            <div class="form-stack">
+              <p>Receta inspirada en Freefield Smooth: convierte a 24 fps e interpola a 48 fps a velocidad normal; no es cámara lenta. Conserva el audio si existe. Puede introducir artefactos. Sin prueba de inferencia GPU.</p>
+              <p>Máximo 10,5 s, 200 MiB y área 768×512 (ningún lado mayor de 768 px). Necesita GPU CUDA. La primera ejecución prepara Comfy y descarga FILM (~69 MB); el runtime requiere espacio y dependencias adicionales. Espera el turno de GPU y cierra cualquier Comfy residente anterior al comenzar.</p>
+              <label class="field-label" for="community-film-input">Vídeo de la biblioteca o subido</label>
+              <div class="row-gap"><select id="community-film-input" class="flex-1"></select><label class="btn btn-secondary btn-sm file-btn">Subir vídeo<input id="community-film-upload" type="file" accept="video/*" hidden /></label></div>
+              <button class="btn btn-primary" type="button" id="community-film-run">Interpolar 2x (experimental)</button>
+              <p class="muted" id="community-film-feedback" role="status">El resultado aparecerá en Vídeo y en la biblioteca. Consulta progreso y cancelación en el monitor.</p>
+              <video id="community-film-result" class="result-media" controls playsinline hidden></video>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="tab-tts" class="view-panel">
+        <div class="two-col-studio">
+          <div class="card">
+            <div class="card-header">
+              <h3>Estudio de Voz · Locución y Audio</h3>
+              <label class="btn btn-secondary btn-sm file-btn">
+                🎵 Subir MP3 / WAV
+                <input type="file" id="input-upload-audio" accept="audio/*" hidden />
+              </label>
+            </div>
+
+            <div class="form-stack">
+              <label class="field-label">Motor de Voz</label>
+              <select id="tts-engine-select">
+                <option value="edge-tts-cloud">Edge-TTS Neural (0 GB · Sin descarga · Español e idiomas)</option>
+                <option value="mms-tts-spa">Meta MMS-TTS Español (Local HF · 0.14 GB · Ultraligero)</option>
+                <option value="kokoro-82m-tts">Kokoro-82M Multilingüe (Local HF · 0.35 GB)</option>
+                <option value="bark-small-tts">Suno Bark Small Expresivo (Local HF · 1.6 GB)</option>
+              </select>
+
+              <label class="field-label">Voz</label>
+              <select id="tts-voice-select"></select>
+
+              <label class="field-label">Texto / Diálogo a locutar</label>
+              <textarea id="tts-text" rows="4" placeholder="Escribe aquí la frase exacta que dirá el personaje o narrador..."></textarea>
+
+              <div class="params-grid-2">
+                <div>
+                  <label class="field-label">Velocidad (%)</label>
+                  <input type="number" id="tts-rate" value="0" min="-40" max="40" step="5" />
+                </div>
+                <div>
+                  <label class="field-label">Tono (Hz)</label>
+                  <input type="number" id="tts-pitch" value="0" min="-20" max="20" step="2" />
+                </div>
+              </div>
+
+              <button class="btn btn-primary btn-lg" id="btn-run-tts">
+                🎙️ Generar Locución
+              </button>
+
+              <p class="muted">Los motores anteriores no clonan voces. Para probar clonación independiente utiliza el panel siguiente.</p>
+              <hr style="border:none;border-top:1px solid var(--border);margin:14px 0 10px;" />
+              <h4 class="sub-heading">🧪 Generar diálogo con voz de referencia · Qwen3-TTS</h4>
+              <p class="muted">Sube una muestra limpia autorizada de 3–15 s (unos 5 s recomendados). Reutilízala en cada frase. Modelo experimental sin prueba GPU/L4: no garantiza voz idéntica, texto o idioma. La primera vez descarga ~2,5 GB de pesos más dependencias en un entorno aislado. Apache-2.0; consulta los términos del modelo.</p>
+              <label class="field-label">Muestra de voz autorizada</label>
+              <div class="row-gap"><select id="clone-reference" class="flex-1"></select><label class="btn btn-secondary btn-sm file-btn">Subir muestra<input id="clone-upload" type="file" accept="audio/*" hidden /></label></div>
+              <label class="field-label">Transcripción exacta de la muestra (opcional; recomendada)</label>
+              <textarea id="clone-transcript" rows="2" maxlength="2000" placeholder="Escribe lo que se oye en la muestra; si la omites se usa solo la identidad vocal."></textarea>
+              <label class="field-label">Frase nueva en español (hasta 500 caracteres)</label>
+              <textarea id="clone-text" rows="3" maxlength="500" placeholder="Escribe la frase nueva que debe decir la voz."></textarea>
+              <label class="check-row"><input type="checkbox" id="clone-authorized" /> Tengo permiso de la persona para utilizar su voz.</label>
+              <button class="btn btn-primary" id="btn-clone-voice">Generar audio con esta voz</button>
+              <div class="vid-steps-note" id="clone-feedback" role="status" hidden></div>
+              <h4 class="sub-heading">🧪 Fish S2-Pro local · TTS y clonación</h4>
+              <p class="muted">Utiliza los campos de arriba. Para clonar, selecciona una muestra autorizada y escribe su transcripción exacta; para TTS sin referencia, pulsa el botón correspondiente. El timbre sin referencia lo elige el modelo: no es diseño de una identidad vocal por descripción. Sin prueba GPU/L4; requiere GPU NVIDIA BF16, y los autores indican al menos 24 GB de VRAM. La primera ejecución puede descargar ~11 GB de pesos más entorno y espacio temporal. Puede fallar por memoria.</p>
+              <p class="muted">Pesos: <a href="https://huggingface.co/fishaudio/s2-pro/blob/1de9996b6be38b745688de084d87a5633f714e4e/LICENSE.md" target="_blank" rel="noopener noreferrer">Fish Audio Research License</a>, uso no comercial; el <a href="https://github.com/fishaudio/fish-speech/blob/0f8a12e8a651062fdee9c33a894bdccd3a8513f1/LICENSE" target="_blank" rel="noopener noreferrer">código</a> tiene licencia comunitaria separada. Consulta sus condiciones y la política de uso.</p>
+              <label class="check-row"><input type="checkbox" id="fish-license" /> He leído y acepto las licencias y condiciones de Fish Audio para este uso.</label>
+              <label class="check-row"><input type="checkbox" id="fish-install" /> Autorizo la descarga y preparación automática local de Fish S2-Pro.</label>
+              <div class="row-gap"><button type="button" class="btn btn-secondary" id="btn-fish-clone">Clonar con Fish</button><button type="button" class="btn btn-secondary" id="btn-fish-tts">TTS Fish sin muestra</button></div>
+              <p class="muted">El audio aparecerá en la biblioteca. Para LTX GGUF elige «Audio completo guía el vídeo»; la salida puede variar por el VAE. Usa frases cortas: GGUF admite audio de 1–20 s.</p>
+              <div id="clone-result" hidden><audio id="clone-result-player" controls preload="none"></audio><div class="row-gap"><a class="btn btn-secondary btn-sm" id="clone-result-download" download>Descargar WAV</a><button class="btn btn-secondary btn-sm" id="clone-result-video">Usar en vídeo GGUF</button></div></div>
+
+              <hr style="border:none;border-top:1px solid var(--border);margin:14px 0 10px;" />
+              <h4 class="sub-heading">🧪 ID-LoRA · Voz de referencia para vídeo</h4>
+              <p class="muted">Receta oficial experimental sin prueba GPU: una voz por clip y un primer fotograma. No garantiza voz idéntica ni el diálogo exacto. Usa la misma muestra limpia (~5 s) en cada clip, con permiso de quien habla.</p>
+              <p class="muted">No admite L4 en esta versión: para prevenir un OOM exige GPU BF16 de al menos 60 GiB y memoria libre estimada de 72 GiB RAM y 48 GiB VRAM, más reservas. La primera ejecución puede descargar unos 68 GB de pesos y dependencias. Gemma requiere aceptar su licencia en Hugging Face y tener acceso configurado en Studio.</p>
+              <label class="field-label" for="id-lora-image">Primer fotograma</label>
+              <div class="row-gap"><select id="id-lora-image" class="flex-1"></select><label class="btn btn-secondary btn-sm file-btn">Subir imagen<input id="id-lora-image-upload" type="file" accept="image/*" hidden /></label></div>
+              <label class="field-label" for="id-lora-voice">Muestra de voz autorizada (2–15 s)</label>
+              <div class="row-gap"><select id="id-lora-voice" class="flex-1"></select><label class="btn btn-secondary btn-sm file-btn">Subir voz<input id="id-lora-voice-upload" type="file" accept="audio/*" hidden /></label></div>
+              <label class="field-label" for="id-lora-prompt">Acción, frase y sonido</label>
+              <textarea id="id-lora-prompt" rows="3" placeholder="[VISUAL]: El personaje habla en el bar. [SPEECH]: ¡Quiero mis croquetas! [SOUNDS]: Murmullo de fondo."></textarea>
+              <label class="field-label" for="id-lora-seed">Semilla</label><input id="id-lora-seed" type="number" min="0" max="4294967295" value="42" />
+              <button id="btn-id-lora" class="btn btn-secondary">Generar clip con voz de referencia (experimental)</button>
+              <p class="muted">Un clip: 121 fotogramas a 25 fps (aprox. 4,84 s), 30 pasos y un solo hablante. La preparación y la generación pueden ser lentas. Límite de inferencia: 20 min; el progreso y la cancelación aparecen en el monitor.</p>
+
+              <!-- NUEVO: LipSync HD + Auto-Ducking -->
+              <hr style="border:none;border-top:1px solid var(--border);margin:14px 0 10px;" />
+              <div class="row-gap" style="justify-content:space-between;flex-wrap:wrap;">
+                <h4 class="sub-heading" style="margin:0;">👄 LipSync HD Habla Realista + Auto-Ducking (EDTalk-256 + GFPGAN)</h4>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-dl-lipsync" title="Descarga EDTalk-256 + YuNet + XSeg + GFPGAN 1.4 (0.65 GB)">
+                  ⬇ Descargar LipSync HD (0.65 GB)
+                </button>
+              </div>
+              <label class="field-label">Imagen o Clip de Vídeo Base (donde salen los personajes)</label>
+              <select id="lipsync-media-select"></select>
+
+              <div class="params-grid-2">
+                <div>
+                  <label class="field-label">Voz del Personaje</label>
+                  <select id="lipsync-voice-select"></select>
+                </div>
+                <div>
+                  <label class="field-label">Personaje que Habla</label>
+                  <select id="lipsync-target-face">
+                    <option value="largest">👤 Rostro Principal (Mayor tamaño)</option>
+                    <option value="leftmost">⬅️ Persona de la Izquierda</option>
+                    <option value="rightmost">➡️ Persona de la Derecha</option>
+                    <option value="center">🎯 Persona Central</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="params-grid-2">
+                <div>
+                  <label class="field-label">Ambiente de Fondo Opcional (Auto-Ducking)</label>
+                  <select id="lipsync-ambient-select"></select>
+                </div>
+                <div>
+                  <label class="field-label">Música de Fondo Opcional (Auto-Ducking)</label>
+                  <select id="lipsync-music-select"></select>
+                </div>
+              </div>
+
+              <button class="btn btn-primary" id="btn-run-lipsync">
+                👄 Animar Boca (LipSync HD) + Masterizar Sonido
+              </button>
+              <div id="lipsync-result-wrap" hidden style="margin-top:10px;">
+                <video id="lipsync-result-player" class="result-media" controls playsinline></video>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>Biblioteca de Voces y Pistas de Audio</h3>
+            </div>
+            <div id="audio-list-container" class="audio-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-music" class="view-panel">
+        <div class="music-workspace">
+          <div class="card"><div class="card-header"><h3>Estudio de Música · Generador</h3></div>
+            <p class="muted">Primera versión: música instrumental con MusicGen, efectos y ambiente. MusicGen y AudioLDM2 requieren descargar el modelo; no generan canciones con letra ni incluyen ACE-Step.</p>
+            <div class="form-stack">
+
+
+              <h4 class="sub-heading" style="margin-top:0;">🎵 Música Instrumental y Ambiente de Fondo (Restaurante / Lluvia / Cine)</h4>
+              <div class="params-grid-2">
+                <div>
+                  <label class="field-label">Motor de Música / Ambiente</label>
+                  <select id="bgm-model-select">
+                    <option value="musicgen-small-bgm">Meta MusicGen Small (Música IA instrumental · requiere descarga)</option>
+                    <option value="procedural-ambience-cpu">Ambiente sintético (CPU · sin descarga)</option>
+                    <option value="audioldm2-sfx">AudioLDM 2 Foley & Ambiente IA (3.8 GB)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="field-label">Preset Acústico (para 0 GB CPU)</label>
+                  <select id="bgm-preset-select">
+                    <option value="restaurant_warm_murmur">🍽️ Restaurante / Cafetería Cálida</option>
+                    <option value="cinematic_warm_pad">🎹 Pad Cinematográfico Cálido</option>
+                    <option value="rain_cozy">🌧️ Lluvia Suave en Cristal</option>
+                    <option value="wind_nature">🌿 Brisa Exterior Natural</option>
+                    <option value="room_tone_clean">🎙️ Room-Tone Limpio de Sala</option>
+                  </select>
+                </div>
+              </div>
+              <div class="params-grid-2">
+                <div>
+                  <label class="field-label">Prompt musical / sonoro</label>
+                  <input type="text" id="bgm-prompt" value="warm smooth acoustic jazz piano in a cozy restaurant" />
+                </div>
+                <div>
+                  <label class="field-label">Duración (segundos)</label>
+                  <input type="number" id="bgm-duration" value="10" min="2" max="30" step="1" />
+                </div>
+              </div>
+              <button class="btn btn-ghost" id="btn-download-bgm">Descargar el modelo seleccionado</button>
+              <button class="btn btn-secondary" id="btn-run-bgm">
+                🎶 Generar Música / Ambiente Sonoro
+              </button>
+
+            </div>
+            <hr />
+            <h4>🎹 MIDI a instrumento sintético</h4>
+            <p class="muted">Importa un MIDI de hasta 120 s y conviértelo en audio con osciladores de CPU. No son instrumentos acústicos: no se interpretan batería, pedal, cambios de instrumento ni automatización.</p>
+            <div class="form-stack">
+              <label class="field-label" for="midi-file">Archivo MIDI (.mid, .midi)</label><input type="file" id="midi-file" accept=".mid,.midi,audio/midi" />
+              <label class="field-label" for="midi-instrument">Instrumento sintético</label><select id="midi-instrument"><option value="piano">Piano sintético</option><option value="bass">Bajo sintético</option><option value="strings">Cuerdas sintéticas</option><option value="synth">Sintetizador</option></select>
+              <button class="btn btn-secondary" id="midi-render">Convertir MIDI a WAV</button>
+            </div>
+          </div>
+          <div class="card"><div class="card-header"><h3>Mezcla multipista</h3>
+            <label class="btn btn-secondary btn-sm file-btn">Subir audio<input type="file" id="music-upload" accept="audio/*" hidden /></label></div>
+            <p class="muted">Añade pistas de la biblioteca, define su entrada, recorte y volumen y exporta un WAV. Máximo 10 minutos por mezcla; sin edición de formas de onda, automatización ni reproducción simultánea en vivo. La suma puede saturar.</p>
+            <div class="quick-picker-bar"><select id="music-picker" class="flex-1"></select><button class="btn btn-secondary" id="music-add">+ Añadir pista</button></div>
+            <div id="music-overview" aria-label="Vista aproximada de las pistas en el tiempo"></div>
+            <div id="music-tracks" class="music-tracks"></div>
+            <button class="btn btn-primary" id="music-export">Exportar mezcla WAV</button>
+            <p class="muted">El resultado aparece en la biblioteca de audio. Las pistas originales no se modifican; la disposición se guarda en este navegador, pero depende de que los archivos sigan en el servidor (Colab puede borrarlos al desconectarse).</p>
+            <div id="music-result" hidden><h4>Último audio creado</h4><audio id="music-result-player" controls preload="none" style="width:100%"></audio><a id="music-result-download" class="btn btn-ghost btn-sm" download>Descargar WAV</a></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PESTAÑA 4: MONTAJE FINAL FFMPEG ==================== -->
+      <section id="tab-montage" class="view-panel">
+        <div class="two-col-studio">
+          <!-- Secuencia de planos -->
+          <div class="card">
+            <div class="card-header">
+              <h3>Línea de Tiempo del Montaje</h3>
+              <div class="row-gap">
+                <label class="btn btn-secondary btn-sm file-btn">
+                  ➕ Subir imágenes/clips directos
+                  <input type="file" id="input-montage-files" accept="image/*,video/*" multiple hidden />
+                </label>
+                <button class="btn btn-ghost btn-sm" id="btn-clear-timeline">Vaciar lista</button>
+              </div>
+            </div>
+
+            <div class="quick-picker-bar">
+              <select id="montage-asset-picker" class="flex-1"></select>
+              <button class="btn btn-secondary btn-sm" id="btn-add-picked-shot">+ Añadir plano</button>
+            </div>
+
+            <div id="timeline-list" class="timeline-list"></div>
+          </div>
+
+          <!-- Ajustes de exportación MP4 y reproductor final -->
+          <div class="card">
+            <div class="card-header">
+              <h3>Ajustes de Exportación FFmpeg (CPU · 0 VRAM)</h3>
+            </div>
+
+            <div class="form-stack">
+              <div class="params-grid-2">
+                <div>
+                  <label class="field-label">Nombre del proyecto</label>
+                  <input type="text" id="montage-title" value="montaje_studio" />
+                </div>
+                <div>
+                  <label class="field-label">Formato / Resolución</label>
+                  <select id="montage-res-preset">
+                    <option value="1280x720">HD Horizontal 1280×720 (16:9)</option>
+                    <option value="1920x1080">Full HD 1920×1080 (16:9)</option>
+                    <option value="720x1280">Vertical Reels/Shorts 720×1280 (9:16)</option>
+                    <option value="1080x1080">Cuadrado 1080×1080 (1:1)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="params-grid-2">
+                <div>
+                  <label class="field-label">Fotogramas por segundo (FPS)</label>
+                  <select id="montage-fps">
+                    <option value="24" selected>24 fps (Cine)</option>
+                    <option value="25">25 fps (PAL)</option>
+                    <option value="30">30 fps (Web / Redes)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="field-label">Fundido suave entre planos (s)</label>
+                  <input type="number" id="montage-fade" value="0.2" min="0" max="1.5" step="0.1" />
+                </div>
+              </div>
+
+              <div class="params-grid-2">
+                <div>
+                  <label class="field-label">Música / Audio de fondo global (opcional)</label>
+                  <select id="montage-global-audio"></select>
+                </div>
+                <div>
+                  <label class="field-label">Volumen fondo (0.1 – 1.0)</label>
+                  <input type="number" id="montage-bg-vol" value="0.30" min="0.05" max="1.5" step="0.05" />
+                </div>
+              </div>
+
+              <button class="btn btn-primary btn-lg" id="btn-render-montage">
+                🎞️ Renderizar Vídeo Final MP4 con FFmpeg
+              </button>
+            </div>
+
+            <div class="result-panel">
+              <div class="result-placeholder" id="montage-result-empty">
+                Añade tus imágenes o clips en orden y pulsa «Renderizar Vídeo Final MP4». Funciona incluso sin GPU.
+              </div>
+              <div id="montage-result-content" hidden>
+                <video id="montage-result-player" class="result-media" controls playsinline></video>
+                <div class="provenance-box" id="montage-provenance"></div>
+                <div class="quick-send-row">
+                  <a class="btn btn-primary btn-sm" id="btn-montage-download" href="#" download>⬇ Descargar MP4 Final</a>
+                </div>
+              </div>
+            </div>
+
+            <h4 class="sub-heading">Montajes Renderizados</h4>
+            <div class="asset-strip" id="montage-gallery-strip"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PESTAÑA 5: CATÁLOGO HF Y MEMORIA ==================== -->
+      <section id="tab-catalog" class="view-panel">
+        <div class="catalog-top-note">
+          <div style="flex:1;min-width:260px;">
+            <strong>Catálogo Hugging Face Bajo Demanda y Filtro por GPU:</strong>
+            Compara recetas implementadas y candidatos por motor, VRAM, RAM, disco y dependencias. Las cifras son estimaciones, no benchmarks ni garantías de ejecución.
+            <span class="muted-block" id="ephemeral-note-text">Nota: el disco de sesión de Google Colab se reinicia al desconectar la máquina.</span>
+          </div>
+          <div class="filter-pills">
+            <button class="filter-chip active" data-cat="all">Todos</button>
+            <button class="filter-chip" data-cat="lora">🧩 Todos los LoRAs</button>
+            <button class="filter-chip" data-cat="video">🎬 Vídeo</button>
+            <button class="filter-chip" data-cat="image">🖼️ Imagen + LoRAs</button>
+            <button class="filter-chip" data-cat="lipsync">👄 LipSync HD</button>
+            <button class="filter-chip" data-cat="audio">🎵 Música y Ambiente</button>
+            <button class="filter-chip" data-cat="vision">👁️ Coherencia VL</button>
+            <button class="filter-chip" data-cat="tts">🎙️ Voz / TTS</button>
+          </div>
+        </div>
+
+        <details class="card compact-details" id="h3-research-info">
+          <summary>MiniMax H3 y FastH3 · información de variantes</summary>
+          <div class="details-body">
+            <p><strong>H3 FL2VA GGUF UD-Q2 y Q4:</strong> ruta experimental en Vídeo → MiniMax H3 GGUF. Una generación UD-Q2 terminó en L4, sin evaluación independiente de calidad; no valida los demás ajustes. FP8/INT8 y FastH3 aún no son ejecutables desde Studio; necesitan adaptadores y pruebas propios.</p>
+            <ul>
+              <li><a href="https://huggingface.co/unsloth/MiniMax-H3-GGUF" target="_blank" rel="noopener noreferrer">H3 vídeo GGUF de Unsloth</a>: FL2VA UD-Q2 o Q4, encoder GGUF y VAEs de vídeo y audio. Aproximadamente 25,1 GiB de archivos para UD-Q2 + encoder Q2, o 33 GiB para Q4 + encoder Q4; no son picos de memoria.</li>
+              <li><a href="https://huggingface.co/unsloth/MiniMax-H3-FP8" target="_blank" rel="noopener noreferrer">H3 vídeo FP8 / INT8 safetensors</a>: necesita un cargador compatible, encoder y VAEs. El transformer ocupa unos 20,3 GB; no equivale al consumo completo.</li>
+              <li><a href="https://huggingface.co/realrebelai/FastH3_GGUFs" target="_blank" rel="noopener noreferrer">FastH3 GGUF comunitario</a>: Q4 de unos 21 GB solo para el transformer, además de encoder y VAEs. Requiere atención VSA y kernels compatibles; Comfy estándar puede generar ruido.</li>
+            </ul>
+            <p>La <a href="https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">licencia comunitaria de H3</a> excluye la UE, Reino Unido, EE. UU. y Corea del Sur de su territorio aplicable; consulta a MiniMax sobre una licencia separada cuando corresponda. Las cuantizaciones no eliminan las condiciones de los modelos originales.</p>
+          </div>
+        </details>
+
+        <!-- Barra de filtro por GPU de Google Colab -->
+        <div class="gpu-filter-bar catalog-gpu-bar">
+          <span class="gpu-filter-label">🎛️ Simular / Filtrar para GPU Colab:</span>
+          <div class="gpu-pills" id="cat-gpu-pills">
+            <button type="button" class="gpu-pill active" data-gpu="auto">⚡ Mi GPU (Auto)</button>
+            <button type="button" class="gpu-pill" data-gpu="T4">T4 · 15 GB</button>
+            <button type="button" class="gpu-pill" data-gpu="L4">L4 · 22.5 GB</button>
+            <button type="button" class="gpu-pill" data-gpu="A100_40">A100 · 40 GB</button>
+            <button type="button" class="gpu-pill" data-gpu="A100_80">A100 / H100 · 80 GB</button>
+          </div>
+          <label class="gpu-compat-toggle">
+            <input type="checkbox" id="chk-cat-only-compat" />
+            <span>Solo recetas con encaje estimado (GPU + RAM + disco)</span>
+          </label>
+          <small class="muted">Perfil GPU simulado; RAM total y disco reales. Desmarca para ver todos. La estimación no garantiza carga, calidad ni velocidad.</small>
+        </div>
+
+        <!-- Metadata-only discovery, shared with the hardware-aware MCP oracle. -->
+        <div class="card add-hf-card live-hf-box" id="live-hf-search-card" style="margin-top:0;margin-bottom:14px;">
+          <div class="card-header">
+            <div>
+              <div class="row-gap discovery-actions">
+                <h3>🔍 Descubridor de modelos y recetas</h3>
+                <span class="live-pill-indicator" id="hf-live-indicator" role="status">Metadatos · sin pesos</span>
+              </div>
+              <span class="muted">Receta revisada ≠ GPU validada. Los candidatos sin receta no se pueden cargar; el tamaño de un archivo no demuestra VRAM.</span>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-hf-box-token">🔑 Token HF</button>
+          </div>
+          <div class="row-gap discovery-actions" id="hf-quick-topics">
+            <button type="button" class="hf-topic-chip" data-q="Wan" data-c="video">Wan</button>
+            <button type="button" class="hf-topic-chip" data-q="LTX" data-c="video">LTX</button>
+            <button type="button" class="hf-topic-chip" data-q="Hunyuan" data-c="video">Hunyuan</button>
+            <button type="button" class="hf-topic-chip" data-q="FLUX" data-c="image">FLUX</button>
+            <button type="button" class="hf-topic-chip" data-q="Sana" data-c="image">SANA</button>
+            <button type="button" class="hf-topic-chip" data-q="Qwen" data-c="tts">Qwen TTS</button>
+          </div>
+          <div class="hf-search-bar">
+            <select id="hf-live-cat" class="hf-cat-select" aria-label="Categoría de modelos">
+              <option value="video">🎬 Vídeo</option><option value="image">🖼️ Imagen</option>
+              <option value="lora">🧩 LoRAs</option><option value="tts">🎙️ Voz / TTS</option>
+              <option value="audio">🎵 Música / SFX</option><option value="vision">👁️ Visión</option>
+              <option value="lipsync">👄 LipSync</option><option value="all">Todas las categorías</option>
+            </select>
+            <input type="text" id="hf-live-query" class="flex-1" autocomplete="off" maxlength="160" aria-label="Buscar modelos" placeholder="Modelo, familia o autor/repo…" />
+            <select id="hf-sort" aria-label="Orden de resultados"><option value="downloads">Más descargados</option><option value="lastModified">Actualizados recientemente</option></select>
+            <button type="button" class="btn btn-primary" id="btn-hf-live-search">Buscar / refrescar</button>
+          </div>
+          <div class="discovery-updater">
+            <label class="check-row"><input type="checkbox" id="hf-auto-refresh" /><span>Actualizar metadatos automáticamente</span></label>
+            <select id="hf-refresh-interval" aria-label="Intervalo de actualización"><option value="15">Cada 15 minutos</option><option value="60">Cada hora</option><option value="360" selected>Cada 6 horas</option><option value="1440">Cada día</option></select>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-hf-refresh-index">↻ Actualizar índice ahora</button>
+          </div>
+          <p class="muted discovery-status" id="hf-index-status" role="status">Leyendo estado del índice…</p>
+          <p class="muted" id="hf-search-meta">Fuentes y fechas explícitas. La actualización no instala librerías, recetas ni pesos.</p>
+          <div id="hf-live-results" class="hf-live-results" aria-live="polite"></div>
+          <div class="discovery-pagination">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-hf-prev" disabled>← Anterior</button>
+            <span id="hf-page-label" class="muted">Página 1</span>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-hf-next" disabled>Siguiente →</button>
+          </div>
+          <section id="hf-inspection" class="model-inspect-panel" hidden aria-label="Inspección de modelo">
+            <div class="row-gap"><strong>Inspector de receta / metadatos</strong><button type="button" class="btn btn-secondary btn-sm" id="btn-hf-close-inspection">Cerrar</button></div>
+            <div id="hf-inspection-body" aria-live="polite"></div>
+          </section>
+          <details class="discovery-oracle">
+            <summary>🧭 Oráculo: qué receta puede usar mi hardware real</summary>
+            <p class="muted">Siempre evalúa el equipo real, no la GPU simulada de arriba. Puede no haber una receta apta.</p>
+            <div class="row-gap discovery-actions">
+              <select id="hf-oracle-task" aria-label="Tarea para el oráculo">
+                <option value="video_flf2v">Vídeo con inicial y final</option><option value="video_i2v">Imagen a vídeo</option><option value="video_t2v">Texto a vídeo</option>
+                <option value="image_create">Crear imagen</option><option value="image_edit">Editar con referencias</option><option value="consistent_keyframes">Keyframes coherentes</option>
+                <option value="tts">Voz</option><option value="coherence_check">Auditar coherencia</option><option value="music_and_ambience">Música / ambiente</option><option value="lipsync_talking_scene">LipSync</option><option value="montage">Montaje</option>
+              </select>
+              <select id="hf-oracle-priority" aria-label="Prioridad del oráculo"><option value="balanced_fast">Equilibrado</option><option value="max_quality_14b">Calidad / 14B si es apto</option><option value="ultra_fast_draft">Borrador ligero</option><option value="zero_vram_cpu">Solo CPU (no equivalente IA)</option></select>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-hf-oracle">Consultar sin descargar</button>
+            </div>
+            <div id="hf-oracle-result" aria-live="polite"></div>
+          </details>
+          <div class="row-gap discovery-manuals">
+            <a href="/api/models/manual?guide=operations" target="_blank" rel="noopener" class="link-btn">📖 Manual detallado MCP y oráculo</a>
+            <a href="/api/models/manual?guide=research" target="_blank" rel="noopener" class="link-btn">Fuentes e investigación de modelos ↗</a>
+          </div>
+        </div>
+
+        <div id="catalog-grid" class="catalog-grid"></div>
+
+        <!-- Añadir repositorio propio de Hugging Face manualmente -->
+        <div class="card add-hf-card">
+          <div class="card-header">
+            <h3>➕ Guardar un repositorio como candidato</h3>
+            <span class="muted">No habilita un cargador ni descarga pesos. Requiere inspección y receta revisada.</span>
+          </div>
+          <div class="params-grid-5">
+            <div>
+              <label class="field-label">Nombre visible</label>
+              <input type="text" id="custom-hf-name" placeholder="Mi LoRA Retrato" />
+            </div>
+            <div>
+              <label class="field-label">Repositorio HF (autor/repo)</label>
+              <input type="text" id="custom-hf-repo" placeholder="autor/nombre-modelo" />
+            </div>
+            <div>
+              <label class="field-label">Tipo</label>
+              <select id="custom-hf-cat">
+                <option value="lora">LoRA (base aún por verificar)</option>
+                <option value="image">Modelo Imagen Base</option>
+                <option value="video">Modelo Vídeo</option>
+                <option value="tts">Modelo Voz / TTS</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label">Archivo concreto (opcional)</label>
+              <input type="text" id="custom-hf-file" placeholder="ej: peso.safetensors" />
+            </div>
+            <div>
+              <label class="field-label">Peso aprox. (GB)</label>
+              <div class="row-gap">
+                <input type="number" id="custom-hf-gb" value="0.5" min="0.05" step="0.1" />
+                <button class="btn btn-secondary" id="btn-add-custom-hf">Guardar candidato</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== MODO HIGGSFIELD (100% GRATIS LOCAL / COLAB) ==================== -->
+      <section id="tab-higgsfield" class="view-panel higgsfield-panel">
+        <div class="hf-hero-banner">
+          <div>
+            <div class="row-gap" style="flex-wrap:wrap;">
+              <span class="hf-brand-tag">🎬 MODO HIGGSFIELD · CINEMA & DIRECTOR SUITE</span>
+              <span class="inline-badge-ok">100 % Gratis en tu Google Colab · Sin APIs de pago</span>
+            </div>
+            <p class="muted" style="margin:4px 0 0 0;">
+              Óptica real de cine (ARRI 8K, IMAX 70mm, Anamórfica 2x), 12 movimientos de cámara icónicos, Casting de Personajes persistente, LipSync HD con Auto-Ducking y recortador vertical 9:16 ejecutándose directamente sobre tus motores locales.
+            </p>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <!-- COLUMNA IZQUIERDA HIGGSFIELD: CONTROLES DEL SUB-ESTUDIO ACTIVO -->
+          <div>
+
+            <!-- SUB-ESTUDIO 1: AUTO-DIRECTOR ESCENA COMPLETA EN 1 CLIC -->
+            <div id="hf-sub-director" class="card hf-subpanel">
+              <div class="card-header">
+                <h3>🎬 Auto-Director de Escena Completa (1 Clic)</h3>
+                <span class="muted">Plano Cine → Cámara Higgsfield → Voces → LipSync HD → Ambiente</span>
+              </div>
+
+              <label class="field-label" for="hf-dir-prompt">¿Qué ocurre en la escena?</label>
+              <textarea id="hf-dir-prompt" rows="3" placeholder="Ej: Dos amigos cenando en la mesa de un restaurante italiano íntimo con velas cálidas, conversando con gestos naturales..."></textarea>
+
+              <div class="form-row-3" style="margin-top:8px;">
+                <div>
+                  <label class="field-label" for="hf-dir-camera">🎥 Cámara de Cine</label>
+                  <select id="hf-dir-camera"></select>
+                </div>
+                <div>
+                  <label class="field-label" for="hf-dir-lens">🔭 Lente Óptica</label>
+                  <select id="hf-dir-lens"></select>
+                </div>
+                <div>
+                  <label class="field-label" for="hf-dir-lighting">🌤️ Luz y Color</label>
+                  <select id="hf-dir-lighting"></select>
+                </div>
+              </div>
+
+              <div class="form-row-3" style="margin-top:8px;">
+                <div>
+                  <label class="field-label" for="hf-dir-focal">Focal</label>
+                  <select id="hf-dir-focal"></select>
+                </div>
+                <div>
+                  <label class="field-label" for="hf-dir-aperture">Apertura</label>
+                  <select id="hf-dir-aperture"></select>
+                </div>
+                <div>
+                  <label class="field-label" for="hf-dir-motion">🌪️ Movimiento Higgsfield</label>
+                  <select id="hf-dir-motion"></select>
+                </div>
+              </div>
+
+              <div class="form-row-3" style="margin-top:8px;">
+                <div>
+                  <label class="field-label" for="hf-dir-engine">Motor de Vídeo</label>
+                  <select id="hf-dir-engine">
+                    <option value="auto" selected>⚡ Automático Inteligente (14B → 1.3B → FFmpeg)</option>
+                    <option value="ffmpeg_instant">🚀 Instantáneo Óptico CPU (~1.5s · 0 GB VRAM)</option>
+                    <option value="ai_14b">🎥 Wan 2.1 VACE 14B FP8 Cine</option>
+                    <option value="ai_fast">⚡ Wan 2.1 VACE 1.3B Ligero</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="field-label" for="hf-dir-aspect">Formato</label>
+                  <select id="hf-dir-aspect">
+                    <option value="16:9" selected>16:9 Cine Horizontal</option>
+                    <option value="9:16">9:16 Vertical Reels/TikTok</option>
+                    <option value="1:1">1:1 Cuadrado</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="field-label" for="hf-dir-ambience">🎵 Ambiente Sonoro (Auto-Duck)</label>
+                  <select id="hf-dir-ambience">
+                    <option value="none">Sin ambiente de fondo</option>
+                    <option value="restaurant_warm_murmur" selected>🍽️ Restaurante Cálido Íntimo</option>
+                    <option value="rain_cozy">🌧️ Lluvia Suave Cinematográfica</option>
+                    <option value="cinematic_warm_pad">🎻 Pad Cinematográfico Cálido</option>
+                    <option value="wind_nature">🍃 Exterior Brisa Natural</option>
+                    <option value="room_tone_clean">🎙️ Room Tone Estudio</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-row-2" style="margin-top:8px;">
+                <div>
+                  <label class="field-label" for="hf-dir-char1">👤 Personaje 1 (Casting Vault opcional)</label>
+                  <select id="hf-dir-char1"><option value="">— Sin ficha asignada —</option></select>
+                </div>
+                <div>
+                  <label class="field-label" for="hf-dir-char2">👤 Personaje 2 (Casting Vault opcional)</label>
+                  <select id="hf-dir-char2"><option value="">— Sin segundo personaje —</option></select>
+                </div>
+              </div>
+
+              <div class="form-row-2" style="margin-top:8px;">
+                <div>
+                  <label class="field-label" for="hf-dir-base-img">Fotograma base existente (opcional, ahorra paso 1)</label>
+                  <select id="hf-dir-base-img"><option value="">✨ Generar fotograma Cinema Studio nuevo</option></select>
+                </div>
+                <div>
+                  <label class="field-label" for="hf-dir-dur">Duración mínima (s)</label>
+                  <input type="number" id="hf-dir-dur" value="4.5" min="2" max="14" step="0.5" />
+                </div>
+              </div>
+
+              <div class="form-row-2" style="margin-top:8px;">
+                <div>
+                  <label class="field-label" for="hf-dir-img-lora">🧩 LoRA Fotografía / Piel / Luz (opcional)</label>
+                  <select id="hf-dir-img-lora"><option value="">— Ninguno extra (solo Lightning 4p) —</option></select>
+                </div>
+                <div>
+                  <label class="field-label" for="hf-dir-vid-lora">🧩 LoRA Vídeo Coherencia / Cine (opcional)</label>
+                  <select id="hf-dir-vid-lora"><option value="">— Ninguno extra (solo Turbo) —</option></select>
+                </div>
+              </div>
+
+              <div class="subcard" style="margin-top:10px;">
+                <div class="row-between">
+                  <strong>🗣️ Diálogo Opcional (Locución + LipSync HD Automático)</strong>
+                  <label class="check-row" style="margin:0;">
+                    <input type="checkbox" id="hf-dir-lipsync" checked />
+                    <span>Aplicar LipSync HD si está descargado</span>
+                  </label>
+                </div>
+                <div class="form-row-2" style="margin-top:6px;">
+                  <div>
+                    <label class="field-label">Línea 1 (Rostro Izquierda / Principal)</label>
+                    <input type="text" id="hf-dir-line1" placeholder="Ej: ¡Brindemos por haber terminado el rodaje!" />
+                  </div>
+                  <div>
+                    <label class="field-label">Voz Línea 1</label>
+                    <select id="hf-dir-voice1"></select>
+                  </div>
+                </div>
+                <div class="form-row-2" style="margin-top:6px;">
+                  <div>
+                    <label class="field-label">Línea 2 (Rostro Derecha — respuesta opcional)</label>
+                    <input type="text" id="hf-dir-line2" placeholder="Ej: Ha quedado de película, ¡mira esa luz!" />
+                  </div>
+                  <div>
+                    <label class="field-label">Voz Línea 2</label>
+                    <select id="hf-dir-voice2"></select>
+                  </div>
+                </div>
+              </div>
+
+              <button class="btn btn-primary btn-lg full-w" id="btn-hf-run-director" style="margin-top:12px;">
+                🎬 Rodar Escena Higgsfield Completa (1 Clic)
+              </button>
+            </div>
+
+            <!-- SUB-ESTUDIO 2: CINEMA PHOTO STUDIO ÓPTICO -->
+            <div id="hf-sub-cinema" class="card hf-subpanel" hidden>
+              <div class="card-header">
+                <h3>🎥 Cinema Studio — Fotografía con Óptica Real</h3>
+                <span class="muted">Compilador óptico IMAX / ARRI / Anamórfico sobre Qwen 2511</span>
+              </div>
+
+              <label class="field-label" for="hf-cin-prompt">Descripción del plano</label>
+              <textarea id="hf-cin-prompt" rows="3" placeholder="Ej: Retrato cinematográfico bajo la lluvia frente a un escaparate iluminado..."></textarea>
+
+              <div class="form-row-2" style="margin-top:8px;">
+                <div>
+                  <label class="field-label" for="hf-cin-camera">Cámara</label>
+                  <select id="hf-cin-camera"></select>
+                </div>
+                <div>
+                  <label class="field-label" for="hf-cin-lens">Lente</label>
+                  <select id="hf-cin-lens"></select>
+                </div>
+              </div>
+
+              <div class="form-row-3" style="margin-top:8px;">
+                <div>
+                  <label class="field-label" for="hf-cin-focal">Focal</label>
+                  <select id="hf-cin-focal"></select>
+                </div>
+                <div>
+                  <label class="field-label" for="hf-cin-aperture">Apertura</label>
+                  <select id="hf-cin-aperture"></select>
+                </div>
+                <div>
+                  <label class="field-label" for="hf-cin-lighting">Iluminación / Color</label>
+                  <select id="hf-cin-lighting"></select>
+                </div>
+              </div>
+
+              <div class="form-row-3" style="margin-top:8px;">
+                <div>
+                  <label class="field-label" for="hf-cin-char">Personaje del Vault</label>
+                  <select id="hf-cin-char"><option value="">— Ninguno —</option></select>
+                </div>
+                <div>
+                  <label class="field-label" for="hf-cin-aspect">Formato</label>
+                  <select id="hf-cin-aspect">
+                    <option value="16:9" selected>16:9 Widescreen</option>
+                    <option value="9:16">9:16 Vertical</option>
+                    <option value="1:1">1:1 Cuadrado</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="field-label" for="hf-cin-seed">Semilla (0 = azar)</label>
+                  <input type="number" id="hf-cin-seed" value="0" min="0" />
+                </div>
+              </div>
+
+              <div style="margin-top:8px;">
+                <label class="field-label" for="hf-cin-img-lora">🧩 LoRA Óptico / Piel / Relight (opcional)</label>
+                <select id="hf-cin-img-lora"><option value="">— Ninguno extra (solo Lightning 4p) —</option></select>
+              </div>
+
+              <button class="btn btn-primary btn-lg full-w" id="btn-hf-shoot-cinema" style="margin-top:12px;">
+                📸 Disparar Fotograma Cinema Studio
+              </button>
+            </div>
+
+            <!-- SUB-ESTUDIO 3: HIGGSFIELD MOTION STUDIO -->
+            <div id="hf-sub-motion" class="card hf-subpanel" hidden>
+              <div class="card-header">
+                <h3>🌪️ Higgsfield Motion — Movimientos de Cámara</h3>
+                <span class="muted">Anima cualquier fotograma con movimientos de cine en 1 clic</span>
+              </div>
+
+              <div class="form-row-2">
+                <div>
+                  <label class="field-label" for="hf-mot-img">Fotograma Inicial</label>
+                  <select id="hf-mot-img"></select>
+                </div>
+                <div>
+                  <label class="field-label" for="hf-mot-end-img">Fotograma Final (opcional · Start→End)</label>
+                  <select id="hf-mot-end-img"><option value="">— Libre (solo fotograma inicial) —</option></select>
+                </div>
+              </div>
+
+              <label class="field-label" style="margin-top:10px;">Elige el Movimiento de Cámara Higgsfield</label>
+              <div class="hf-motion-grid" id="hf-motion-pills"></div>
+              <input type="hidden" id="hf-mot-selected" value="dolly_in_dramatic" />
+
+              <label class="field-label" for="hf-mot-prompt" style="margin-top:8px;">Detalle extra de acción (opcional)</label>
+              <input type="text" id="hf-mot-prompt" placeholder="Ej: el viento mueve suavemente el abrigo mientras parpadea..." />
+
+              <div class="form-row-3" style="margin-top:8px;">
+                <div>
+                  <label class="field-label" for="hf-mot-engine">Motor</label>
+                  <select id="hf-mot-engine">
+                    <option value="auto" selected>⚡ Auto (14B → 1.3B → FFmpeg)</option>
+                    <option value="ffmpeg_instant">🚀 Óptico CPU (~1.5s · 0 GB)</option>
+                    <option value="ai_14b">🎥 Wan 14B FP8</option>
+                    <option value="ai_fast">⚡ Wan 1.3B</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="field-label" for="hf-mot-aspect">Formato</label>
+                  <select id="hf-mot-aspect">
+                    <option value="16:9" selected>16:9 Horizontal</option>
+                    <option value="9:16">9:16 Vertical</option>
+                    <option value="1:1">1:1 Cuadrado</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="field-label" for="hf-mot-dur">Duración (s)</label>
+                  <input type="number" id="hf-mot-dur" value="4.5" min="1.5" max="12" step="0.5" />
+                </div>
+              </div>
+
+              <div style="margin-top:8px;">
+                <label class="field-label" for="hf-mot-vid-lora">🧩 LoRA Vídeo Coherencia / Cine / Detalle (opcional)</label>
+                <select id="hf-mot-vid-lora"><option value="">— Ninguno extra —</option></select>
+              </div>
+
+              <button class="btn btn-primary btn-lg full-w" id="btn-hf-run-motion" style="margin-top:12px;">
+                🌪️ Animar Plano con Higgsfield Motion
+              </button>
+            </div>
+
+            <!-- SUB-ESTUDIO 4: CASTING VAULT DE PERSONAJES + SMART CLIPPER 9:16 REELS -->
+            <div id="hf-sub-cast" class="hf-subpanel" hidden>
+              <div class="card">
+                <div class="card-header">
+                  <h3>👤 Casting Vault — Creador de Personajes Persistentes</h3>
+                  <span class="muted">Guarda identidad facial + rasgos + voz para usarlos en cualquier escena</span>
+                </div>
+
+                <div class="form-row-2">
+                  <div>
+                    <label class="field-label" for="hf-char-name">Nombre del Personaje</label>
+                    <input type="text" id="hf-char-name" placeholder="Ej: Marco / Detective Lucía" />
+                  </div>
+                  <div>
+                    <label class="field-label" for="hf-char-anchor">Foto Ancla Facial (de tu galería)</label>
+                    <select id="hf-char-anchor"><option value="">— Selecciona retrato existente —</option></select>
+                  </div>
+                </div>
+
+                <div class="form-row-3" style="margin-top:8px;">
+                  <div>
+                    <label class="field-label">Género y Edad</label>
+                    <input type="text" id="hf-trait-age" placeholder="Ej: mujer de 30 años" />
+                  </div>
+                  <div>
+                    <label class="field-label">Pelo y Ojos</label>
+                    <input type="text" id="hf-trait-hair" placeholder="Ej: melena castaña ondulada, ojos verdes" />
+                  </div>
+                  <div>
+                    <label class="field-label">Vestimenta / Estilo</label>
+                    <input type="text" id="hf-trait-outfit" placeholder="Ej: chaqueta cuero negra cine" />
+                  </div>
+                </div>
+
+                <div class="form-row-2" style="margin-top:8px;">
+                  <div>
+                    <label class="field-label" for="hf-char-voice">Voz TTS Predeterminada</label>
+                    <select id="hf-char-voice"></select>
+                  </div>
+                  <div>
+                    <label class="field-label" for="hf-char-side">Posición habitual en diálogos</label>
+                    <select id="hf-char-side">
+                      <option value="largest" selected>🎯 Rostro Principal</option>
+                      <option value="leftmost">⬅️ Izquierda del plano</option>
+                      <option value="rightmost">➡️ Derecha del plano</option>
+                    </select>
+                  </div>
+                </div>
+
+                <button class="btn btn-primary full-w" id="btn-hf-save-char" style="margin-top:10px;">
+                  💾 Guardar Personaje en Casting Vault
+                </button>
+
+                <div id="hf-characters-list" class="hf-char-cards" style="margin-top:10px;"></div>
+              </div>
+
+              <div class="card" style="margin-top:12px;">
+                <div class="card-header">
+                  <h3>✂️ Smart Clipper & Extractor Vertical 9:16 (Reels / Shorts)</h3>
+                  <span class="muted">Centrado facial automático con OpenCV + FFmpeg BT.709 (0 GB VRAM)</span>
+                </div>
+
+                <div class="form-row-2">
+                  <div>
+                    <label class="field-label" for="hf-clip-video">Vídeo MP4 a reencuadrar / recortar</label>
+                    <select id="hf-clip-video"></select>
+                  </div>
+                  <div>
+                    <label class="field-label" for="hf-clip-aspect">Formato Destino</label>
+                    <select id="hf-clip-aspect">
+                      <option value="9:16" selected>📱 9:16 Vertical (Reels / TikTok / Shorts)</option>
+                      <option value="1:1">🟦 1:1 Cuadrado</option>
+                      <option value="16:9">🖥️ 16:9 Horizontal</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="form-row-2" style="margin-top:8px;">
+                  <div>
+                    <label class="field-label" for="hf-clip-start">Inicio (seg)</label>
+                    <input type="number" id="hf-clip-start" value="0" min="0" step="0.5" />
+                  </div>
+                  <div>
+                    <label class="field-label" for="hf-clip-end">Fin (seg · 0 = hasta el final)</label>
+                    <input type="number" id="hf-clip-end" value="0" min="0" step="0.5" />
+                  </div>
+                </div>
+
+                <button class="btn btn-secondary full-w" id="btn-hf-smart-clip" style="margin-top:10px;">
+                  ✂️ Extraer y Reencuadrar Clip Inteligente
+                </button>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- COLUMNA DERECHA HIGGSFIELD: VISOR CINEMA EN VIVO -->
+          <div class="card preview-card">
+            <div class="card-header">
+              <h3>🎬 Monitor de Rodaje Higgsfield</h3>
+              <span class="muted" id="hf-preview-meta">Listo para rodar en tu Colab</span>
+            </div>
+
+            <div class="stage-box" id="hf-stage-box">
+              <div class="empty-stage" id="hf-empty-stage">
+                <div class="empty-icon">🎬</div>
+                <p>Tus planos Cinema Studio, clips Higgsfield Motion, escenas dirigidas y Reels 9:16 aparecerán aquí al instante.</p>
+              </div>
+              <img id="hf-result-img" class="stage-media" hidden alt="Fotograma Cinema Studio" />
+              <video id="hf-result-video" class="stage-media" controls playsinline hidden></video>
+            </div>
+
+            <div class="quick-send-row" id="hf-result-actions" hidden style="margin-top:10px;">
+              <a class="btn btn-primary btn-sm" id="btn-hf-download" href="#" download>⬇ Descargar Resultado</a>
+              <button class="btn btn-secondary btn-sm" id="btn-hf-send-to-montage">➕ Enviar a Montaje Final</button>
+            </div>
+
+            <div class="provenance-box" id="hf-compiled-prompt-box" hidden style="margin-top:8px;"></div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- COLUMNA DERECHA FIJA: MONITOR DE TRABAJOS Y REGISTRO DETALLADO -->
+    <aside class="monitor-sidebar">
+      <div class="monitor-header">
+        <div>
+          <h3>Actividad y Registro en Vivo</h3>
+          <span class="muted" id="active-jobs-label">Sin tareas en curso</span>
+        </div>
+        <div class="row-gap">
+          <a class="btn btn-ghost btn-sm" href="/api/logs/export?format=md" title="Descargar log completo desde el encendido en formato Markdown (.md)">📄 .MD</a>
+          <a class="btn btn-ghost btn-sm" href="/api/logs/export?format=txt" title="Descargar log completo desde el encendido en texto plano (.txt)">📄 .TXT</a>
+        </div>
+      </div>
+
+      <!-- Tarjeta del proceso activo con porcentaje 0-100% -->
+      <div id="active-job-card" class="active-job-card" hidden>
+        <div class="aj-top">
+          <strong id="aj-title">Procesando...</strong>
+          <span class="aj-pct" id="aj-pct">0%</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="aj-bar" style="width:0%"></div>
+        </div>
+        <div class="aj-meta">
+          <span id="aj-step">Iniciando...</span>
+          <span id="aj-speed"></span>
+        </div>
+        <div class="aj-bottom">
+          <span class="muted" id="aj-elapsed">0.0 s</span>
+          <button class="link-btn danger" id="btn-cancel-active-job">Cancelar</button>
+        </div>
+      </div>
+
+      <!-- Consola de pasos línea a línea -->
+      <div class="log-console" id="log-console">
+        <div class="log-empty">Cada paso, porcentaje de descarga, velocidad y verificación de archivo se mostrará aquí con hora exacta.</div>
+      </div>
+
+      <!-- Historial de trabajos recientes -->
+      <div class="recent-jobs-header">Historial de trabajos (clic para ver su log)</div>
+      <div class="recent-jobs-list" id="recent-jobs-list"></div>
+    </aside>
+  </main>
+
+  <!-- MODAL DE CONTADOR DE CRÉDITOS DE COLAB -->
+  <div class="modal-backdrop" id="credits-modal" hidden>
+    <div class="modal-box">
+      <div class="card-header">
+        <h3>Contador de Créditos de Google Colab</h3>
+        <button class="link-btn" id="btn-close-credits">✕ Cerrar</button>
+      </div>
+      <p class="muted">
+        Google Colab no ofrece API pública de saldo, así que este contador calcula en vivo tu consumo según la GPU activa.
+      </p>
+      <div class="form-stack">
+        <div>
+          <label class="field-label">Tus créditos disponibles al empezar (unidades)</label>
+          <input type="number" id="cfg-initial-credits" step="0.5" min="0" value="100" />
+        </div>
+        <div>
+          <label class="field-label">Consumo por hora de esta GPU (unidades / hora)</label>
+          <div class="row-gap">
+            <input type="number" id="cfg-hourly-rate" step="0.01" min="0" value="1.92" />
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-auto-gpu-rate" title="Restaurar tarifa oficial detectada para esta GPU">Auto GPU</button>
+          </div>
+          <small class="muted">Tarifas Google Colab: L4 = 1.92 u/h · T4 ~1.17 u/h · V100 ~3.90 u/h · A100 ~5.37 u/h · CPU = 0 u/h</small>
+        </div>
+        <div>
+          <label class="field-label">Avisar por inactividad tras (minutos sin generar)</label>
+          <input type="number" id="cfg-idle-min" step="1" min="1" max="120" value="10" />
+        </div>
+        <label class="check-row">
+          <input type="checkbox" id="cfg-reset-session" />
+          <span>Reiniciar contador de tiempo gastado en esta sesión a 0</span>
+        </label>
+        <div class="row-gap">
+          <button class="btn btn-primary flex-1" id="btn-save-credits">Guardar ajustes</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE TOKEN OPCIONAL DE HUGGING FACE -->
+  <div class="modal-backdrop" id="hf-token-modal" hidden>
+    <div class="modal-box">
+      <div class="card-header">
+        <h3>🔑 Acceso a Hugging Face</h3>
+        <button class="link-btn" id="btn-close-hf-token">✕ Cerrar</button>
+      </div>
+      <p class="muted">
+        Los modelos públicos pueden funcionar sin token. Para Gemma 4 GGUF Q5, inicia sesión y <a href="https://huggingface.co/elix3r/gemma4-12b-with-proj-ltx-2.5-GGUF" target="_blank" rel="noopener noreferrer">acepta primero las condiciones del repositorio elix3r</a>. Después configura aquí un <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener noreferrer">token de lectura de esa misma cuenta</a> con permisos para repositorios restringidos. No lo compartas en el chat. La aceptación o el permiso pueden requerir aprobación de Hugging Face.
+      </p>
+      <div class="form-stack">
+        <div id="hf-token-status-box" class="provenance-box">
+          Estado actual: Sin token activo (modo público)
+        </div>
+        <div>
+          <label class="field-label">Pega tu Token de lectura (huggingface.co/settings/tokens)</label>
+          <input type="password" id="inp-hf-token" autocomplete="off" placeholder="hf_xxxxxxxxxxxxxxxxxxxxxxxxxxxx" />
+          <small class="muted">Solo se mantiene en la memoria RAM de esta sesión; nunca se sube a GitHub ni se guarda en archivos públicos.</small>
+        </div>
+        <div class="row-gap">
+          <button type="button" class="btn btn-primary flex-1" id="btn-save-hf-token">Guardar y Activar Token</button>
+          <button type="button" class="btn btn-danger btn-sm" id="btn-clear-hf-token">Quitar Token</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE CONEXIÓN MCP PARA AGENTE DE TERMINAL -->
+  <div class="modal-backdrop" id="mcp-modal" hidden>
+    <div class="modal-box" style="max-width:680px;">
+      <div class="card-header">
+        <h3>🤖 Conector MCP (Controla Studio IA desde tu Terminal)</h3>
+        <button class="link-btn" id="btn-close-mcp-modal">✕ Cerrar</button>
+      </div>
+      <p class="muted">
+        Conecta tu agente local (<strong>Claude Code</strong>, <strong>Codex CLI</strong>, <strong>Gemini CLI</strong>, <strong>OpenCode</strong> o <strong>Cursor</strong>) a esta sesión de Google Colab. El agente recibe automáticamente el manual estructurado, esquemas cerrados anti-invención y todo lo que ejecute se verá <strong>en vivo en tu celda de Colab y en esta pantalla</strong>.
+      </p>
+      <div class="form-stack">
+        <!-- SELECTOR DE PRESET GUIADO PARA EL AGENTE MCP -->
+        <div class="lora-rack-box" style="margin-top:0;">
+          <div class="lora-rack-head">
+            <strong>🧭 Presets Oficiales Guiados para tu Agente (`studio_get_workflow_preset`)</strong>
+            <span class="lora-active-pill has-active">Anti-Estático + Multi-LoRA</span>
+          </div>
+          <label class="field-label" for="mcp-preset-select">Elige el Preset de Flujo</label>
+          <select id="mcp-preset-select"></select>
+          <div id="mcp-preset-desc" class="muted" style="font-size:0.77rem;margin-top:5px;"></div>
+          <div class="row-gap" style="margin-top:7px;">
+            <input type="text" id="mcp-preset-scene-input" class="flex-1" placeholder="Ej: dos personas andando por la calle hablando al atardecer..." />
+            <button type="button" class="btn btn-primary btn-sm" id="btn-copy-mcp-preset-order">📋 Copiar Orden para el Agente</button>
+          </div>
+        </div>
+
+        <div>
+          <label class="field-label">📱 Opción Termux Android / DeepSeek Harness / Qwen / OpenCode (¡Pega este mensaje en el chat de tu agente!)</label>
+          <div class="row-gap">
+            <input type="text" id="mcp-cmd-agent-prompt" readonly />
+            <button type="button" class="btn btn-primary btn-sm" data-copy-target="mcp-cmd-agent-prompt">📋 Copiar Mensaje</button>
+          </div>
+          <div class="row-gap" style="margin-top:6px;">
+            <input type="text" id="mcp-url-with-token" readonly />
+            <button type="button" class="btn btn-secondary btn-sm" data-copy-target="mcp-url-with-token">📋 URL MCP + Token</button>
+          </div>
+        </div>
+        <div>
+          <label class="field-label">💻 Opción Claude Code / Codex CLI (Puente Local Universal con subida y bajada automática)</label>
+          <div class="row-gap">
+            <input type="text" id="mcp-cmd-claude-stdio" readonly />
+            <button type="button" class="btn btn-primary btn-sm" data-copy-target="mcp-cmd-claude-stdio">📋 Claude (Mac/Linux)</button>
+          </div>
+          <div class="row-gap" style="margin-top:6px;">
+            <input type="text" id="mcp-cmd-claude-ps" readonly />
+            <button type="button" class="btn btn-primary btn-sm" data-copy-target="mcp-cmd-claude-ps">📋 Claude (Windows PS)</button>
+          </div>
+          <div class="row-gap" style="margin-top:6px;">
+            <input type="text" id="mcp-cmd-codex-stdio" readonly />
+            <button type="button" class="btn btn-secondary btn-sm" data-copy-target="mcp-cmd-codex-stdio">📋 Codex CLI</button>
+          </div>
+        </div>
+        <div>
+          <label class="field-label">Opción 2: Conexión HTTP Remota Directa (`/mcp` sin archivo local)</label>
+          <div class="row-gap">
+            <input type="text" id="mcp-cmd-http" readonly />
+            <button type="button" class="btn btn-secondary btn-sm" data-copy-target="mcp-cmd-http">📋 Copiar HTTP</button>
+          </div>
+        </div>
+        <div>
+          <label class="field-label">Configuración `mcpServers` JSON (Cursor / Windsurf / Gemini CLI)</label>
+          <textarea id="mcp-cmd-json" rows="5" readonly style="font-family:monospace;font-size:12px;"></textarea>
+        </div>
+
+        <div style="border-top:1px solid var(--border,#333); margin-top:10px; padding-top:10px;">
+          <label class="field-label">🔗 Canal para agente arena.ai (sin túnel)</label>
+          <p style="font-size:12px; opacity:.8; margin:4px 0 8px;">
+            Hay agentes que no pueden abrir conexiones hacia tu túnel. Este canal invierte la
+            dirección: el agente deja órdenes en un buzón privado de GitHub y esta instancia las
+            ejecuta. Se enciende aquí con un clic; no hay que pegar nada en la celda. Solo ejecuta
+            una lista cerrada de acciones (sin shell, sin descargas, sin borrar pesos).
+          </p>
+
+          <label class="field-label" style="font-size:11px;">1 · Token de GitHub <span style="opacity:.65">(opcional: solo para publicar resultados)</span></label>
+          <p style="font-size:11px; opacity:.7; margin:2px 0 6px;">
+            Permiso necesario: <b>Contents: read/write</b>, solo en este repositorio. Si lo guardas en
+            <b>Colab → 🔑 Secrets</b> (nombre <code>GH_TOKEN</code>) no tendrás que volver a pegarlo:
+            el canal se enciende solo. Revocarlo en GitHub tarda 10 segundos.
+          </p>
+          <div class="row-gap">
+            <input type="password" id="ghc-token" placeholder="ghp_… con Contents: read/write (déjalo vacío para probar)" autocomplete="off" />
+          </div>
+
+          <div class="row-gap" style="margin-top:8px;">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-ghc-start">🔗 Encender canal para arena.ai</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-ghc-stop" hidden>Detener</button>
+          </div>
+
+          <div id="ghc-status" style="font-size:12px; opacity:.8; margin-top:8px;">Pulsa «Encender» para conectar.</div>
+          <div class="row-gap" id="ghc-pair-row" hidden style="margin-top:8px;">
+            <input type="text" id="ghc-pair-url" readonly placeholder="URL de emparejamiento" />
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-ghc-copy">📋 Copiar para el agente</button>
+          </div>
+          <p id="ghc-pair-help" hidden style="font-size:11px; opacity:.7; margin:4px 0 0;">
+            Pega esa URL en el chat del agente <b>una sola vez</b>. No contiene tu token y no cambia
+            entre arranques: el buzón es fijo («canal/agent_state.json» en la rama «studio-channel»).
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="/static/app.js?v=20261116-resident1"></script>
+</body>
+</html>

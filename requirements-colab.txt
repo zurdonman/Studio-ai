@@ -1,0 +1,13 @@
+-r requirements.txt
+diffusers @ git+https://github.com/huggingface/diffusers.git@d3d8af89e5b08a352cf47bba3a451c5fed9a49b1
+transformers>=5.5.0
+accelerate>=1.4.0
+bitsandbytes>=0.45.0
+peft>=0.17.1
+safetensors>=0.4.5
+sentencepiece>=0.2.0
+ftfy>=6.2.0
+soundfile>=0.12.1
+imageio>=2.34.0
+onnxruntime-gpu>=1.19.0
+scipy>=1.11.0
