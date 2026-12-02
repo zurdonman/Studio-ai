@@ -336,14 +336,22 @@ def prepare(model_id: str, *, job: Any) -> dict:
 
 def _generate_once(*, model_id: str, image_path: Path | None, prompt: str, negative_prompt: str, seed: int, job: Any,
              width: int, height: int, duration_sec: float, fps: int, speech_language: str, image_strength: float,
-             voice_mode: str = 'none', voice_path: Path | None = None) -> dict:
+             voice_mode: str = 'none', voice_path: Path | None = None, fit_to_image: bool = True) -> dict:
+    from studio import app_log
     from studio.engines.ltx23_voice import add_voice_graph, frames_for_audio
     started = time.monotonic()
     files_for(model_id)
     if not prompt.strip() or speech_language not in ('auto', 'es'):
         raise ValueError('Prompt o idioma no válido')
+    image_size: tuple[int, int] | None = None
     if image_path:
         verify_image_file(image_path)
+        try:
+            from PIL import Image as _PILImage
+            with _PILImage.open(image_path) as _im:
+                image_size = (_im.width, _im.height)
+        except Exception:
+            image_size = None
     frames = common.frames_for_duration(duration_sec, fps)
     if voice_mode not in ('none', 'audio', 'voice_reference') or (voice_mode == 'none') != (voice_path is None):
         raise ValueError('El modo de audio y el archivo deben coincidir.')
@@ -361,6 +369,23 @@ def _generate_once(*, model_id: str, image_path: Path | None, prompt: str, negat
         else:
             job.log('MSR V2 experimental: la imagen y la muestra guían identidad y voz; no garantizan parecido ni sincronización. La referencia puede recortarse al límite de MSR.')
     effective = ('All spoken dialogue is in Spanish. Do not translate quoted dialogue.\n' + prompt) if speech_language == 'es' else prompt
+    requested_width, requested_height = width, height
+    if image_path and fit_to_image and image_size is not None:
+        # Respetar el encuadre de la foto: evita recortes de cara al inyectar el primer fotograma.
+        from studio.engines.ltx_gguf_workflow import fit_resolution_to_source
+        fitted_w, fitted_h = fit_resolution_to_source(image_size[0], image_size[1])
+        if (fitted_w, fitted_h) != (width, height):
+            job.log(f'Resolución ajustada al encuadre de la foto: pedida {width}×{height}, '
+                    f'foto {image_size[0]}×{image_size[1]} → vídeo {fitted_w}×{fitted_h}.',
+                    step='Ajustando resolución a la imagen')
+        width, height = fitted_w, fitted_h
+    app_log.log_event('ltx_gguf', 'generate_start', job_id=getattr(job, 'id', None), model=model_id,
+                      prompt_chars=len(prompt), image=str(image_path) if image_path else None,
+                      image_size=list(image_size) if image_size else None,
+                      fit_to_image=bool(fit_to_image and image_path is not None),
+                      requested_size=[requested_width, requested_height], final_size=[width, height],
+                      frames=frames, fps=fps, duration_sec=duration_sec, image_strength=image_strength,
+                      voice_mode=voice_mode, seed=seed, speech_language=speech_language)
     # Validate the graph before any download; the file names below are placeholders only.
     make_graph25(prompt=effective, negative_prompt=negative_prompt, width=width, height=height, frames=frames, fps=fps,
                  seed=seed, image_name='input.png' if image_path else None, image_strength=image_strength,
@@ -423,6 +448,12 @@ def _generate_once(*, model_id: str, image_path: Path | None, prompt: str, negat
         info = probe_media_info(generated)
         if not info.get('has_video') or not info.get('has_audio'):
             raise RuntimeError('GGUF_OUTPUT_INVALID: falta vídeo o audio; no se publicará')
+        app_log.log_event('ltx_gguf', 'generate_output', job_id=getattr(job, 'id', None),
+                          output_width=info.get('width'), output_height=info.get('height'),
+                          expected_size=[width, height],
+                          resolution_changed=(info.get('width') != width or info.get('height') != height),
+                          output_duration_seconds=info.get('duration_seconds'), output_has_audio=info.get('has_audio'),
+                          elapsed_seconds=round(time.monotonic() - started, 1))
         actual = info.get('duration_seconds') or 0
         warning = None
         if actual and abs(actual - frames / fps) > max(.3, 2 / fps):
@@ -472,11 +503,12 @@ def _generate_once(*, model_id: str, image_path: Path | None, prompt: str, negat
 @serialized_gpu_operation(slots=('video',), managed=True)
 def generate(*, model_id: str, image_path: Path | None, prompt: str, negative_prompt: str, seed: int, job: Any,
              width: int, height: int, duration_sec: float, fps: int, speech_language: str, image_strength: float,
-             voice_mode: str = 'none', voice_path: Path | None = None) -> dict:
+             voice_mode: str = 'none', voice_path: Path | None = None, fit_to_image: bool = True) -> dict:
     """Retry only explicit shared-runtime compatibility failures, after cleanup."""
     kwargs = dict(model_id=model_id, image_path=image_path, prompt=prompt, negative_prompt=negative_prompt,
                   seed=seed, job=job, width=width, height=height, duration_sec=duration_sec, fps=fps,
-                  speech_language=speech_language, image_strength=image_strength, voice_mode=voice_mode, voice_path=voice_path)
+                  speech_language=speech_language, image_strength=image_strength, voice_mode=voice_mode, voice_path=voice_path,
+                  fit_to_image=fit_to_image)
     try:
         return _generate_once(**kwargs)
     except Exception as exc:

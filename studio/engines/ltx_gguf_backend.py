@@ -927,13 +927,22 @@ def _prepare_voice_lora(job: Any) -> None:
 def generate_gguf(*, image_path: Path | None, prompt: str, negative_prompt: str, seed: int, job: Any,
                   width: int = 512, height: int = 320, duration_sec: float = 2.0, fps: int = 24,
                   speech_language: str = "auto", image_strength: float = 1.0,
-                  voice_mode: str = "none", voice_path: Path | None = None) -> dict:
+                  voice_mode: str = "none", voice_path: Path | None = None,
+                  fit_to_image: bool = True) -> dict:
+    from studio import app_log
     from studio.engines.ltx23_voice import add_voice_graph, frames_for_audio
     started = time.monotonic()
     if not prompt.strip():
         raise ValueError("Describe la escena")
+    image_size: tuple[int, int] | None = None
     if image_path is not None:
         verify_image_file(image_path)
+        try:
+            from PIL import Image as _PILImage
+            with _PILImage.open(image_path) as _im:
+                image_size = (_im.width, _im.height)
+        except Exception:
+            image_size = None
     frames = frames_for_duration(duration_sec, fps)
     if voice_mode not in ('none', 'audio', 'voice_reference') or (voice_mode == 'none') != (voice_path is None):
         raise ValueError('Modo de voz y archivo no coinciden')
@@ -958,6 +967,30 @@ def generate_gguf(*, image_path: Path | None, prompt: str, negative_prompt: str,
                             "without translating them into English.\n" + prompt)
     if width < 256 or height < 256 or width % 32 or height % 32 or width * height > 768 * 512:
         raise ValueError("GGUF: dimensiones múltiplos de 32 y área máxima 768×512")
+    requested_width, requested_height = width, height
+    if image_path is not None and fit_to_image and image_size is not None:
+        # LTX genera exactamente en el tamaño pedido: si la foto tiene otro
+        # encuadre, el primer fotograma se recorta/estira y la cara sale cortada.
+        from studio.engines.ltx_gguf_workflow import fit_resolution_to_source
+        fitted_w, fitted_h = fit_resolution_to_source(image_size[0], image_size[1])
+        if (fitted_w, fitted_h) != (width, height):
+            job.log(
+                f"Resolución ajustada al encuadre de la foto: pedida {width}×{height}, "
+                f"foto {image_size[0]}×{image_size[1]} → vídeo {fitted_w}×{fitted_h} "
+                "(misma proporción que la imagen, sin recortar la cara).",
+                step="Ajustando resolución a la imagen",
+            )
+        width, height = fitted_w, fitted_h
+    app_log.log_event(
+        "ltx_gguf", "generate_start", job_id=getattr(job, "id", None),
+        model=MODEL_ID, prompt_chars=len(prompt), image=str(image_path) if image_path else None,
+        image_size=list(image_size) if image_size else None,
+        fit_to_image=bool(fit_to_image and image_path is not None),
+        requested_size=[requested_width, requested_height],
+        final_size=[width, height], frames=frames, fps=fps,
+        duration_sec=duration_sec, image_strength=image_strength,
+        voice_mode=voice_mode, seed=seed, speech_language=speech_language,
+    )
     if duration_sec > 10:
         job.log("Más de 10 s es experimental; un clip de 20 s se probó en L4 con caché, pero otras condiciones pueden superar la memoria disponible.", level="warning")
     # Extra workload is a guardrail, not a measured peak. A longer clip may still OOM.
@@ -1013,6 +1046,14 @@ def generate_gguf(*, image_path: Path | None, prompt: str, negative_prompt: str,
         info = probe_media_info(generated)
         if not info.get("has_video") or not info.get("has_audio"):
             raise RuntimeError("GGUF_OUTPUT_INVALID: falta vídeo o audio en el resultado; no se publicará")
+        app_log.log_event(
+            "ltx_gguf", "generate_output", job_id=getattr(job, "id", None),
+            output_width=info.get("width"), output_height=info.get("height"),
+            expected_size=[width, height],
+            resolution_changed=(info.get("width") != width or info.get("height") != height),
+            output_duration_seconds=info.get("duration_seconds"), output_has_audio=info.get("has_audio"),
+            elapsed_seconds=round(time.monotonic() - started, 1),
+        )
         actual_duration = info.get("duration_seconds") or 0
         duration_warning = None
         if actual_duration and abs(actual_duration - frames / fps) > max(.3, 2 / fps):

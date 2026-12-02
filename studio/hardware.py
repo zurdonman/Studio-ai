@@ -509,7 +509,22 @@ def build_full_session_log_document(
                         lines.append(f"[{lg.get('time', '')}] ({lg.get('level', 'info')}) {lg.get('message', '')}")
                     lines.append("```")
                 lines.append("")
-        lines.append(f"## 4. Registro Cronológico Íntegro de Consola desde el Arranque ({len(console_lines)} líneas)")
+        lines.append(f"## 4. Registro Detallado Persistente (eventos estructurados, JSONL)")
+        try:
+            from studio import app_log as _app_log
+
+            detailed = _app_log.tail(4000)
+        except Exception:
+            detailed = []
+        if detailed:
+            lines.append(f"_{len(detailed)} eventos (peticiones HTTP, parámetros de cada generación, decisiones de resolución y errores con traza)._")
+            lines.append("```jsonl")
+            lines.extend(detailed)
+            lines.append("```")
+        else:
+            lines.append("_Sin eventos registrados todavía._")
+        lines.append("")
+        lines.append(f"## 5. Registro Cronológico Íntegro de Consola desde el Arranque ({len(console_lines)} líneas)")
         lines.append("```text")
         lines.extend(console_lines)
         lines.append("```")
@@ -529,6 +544,14 @@ def build_full_session_log_document(
                 lines.append(f"    ERROR: {j.get('error')}")
             for lg in j.get("logs") or []:
                 lines.append(f"    [{lg.get('time', '')}] {lg.get('message', '')}")
+        lines.append("")
+        lines.append("--- REGISTRO DETALLADO PERSISTENTE (JSONL) ---")
+        try:
+            from studio import app_log as _app_log
+
+            lines.extend(_app_log.tail(4000))
+        except Exception:
+            pass
         lines.append("")
         lines.append(f"--- CONSOLA CRONOLÓGICA COMPLETA DESDE EL ENCENDIDO ({len(console_lines)} líneas) ---")
         lines.extend(console_lines)

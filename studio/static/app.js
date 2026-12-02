@@ -4021,7 +4021,7 @@
       try {
         $("ltx-gguf-error").hidden = true;
         ggufFeedback("Enviando solicitud de generación LTX…");
-        const res = await api("/api/video/ltx-gguf", {method:"POST", body:JSON.stringify({model_id:mid, ...comfyOptions(), prompt, image_rel, voice_mode, audio_rel:voice_mode === "audio" ? audio : null, reference_voice_rel:voice_mode === "voice_reference" ? audio : null, negative_prompt:$("vid-neg-prompt").value, seed:Number($("vid-seed").value || 0), width:Number($("vid-width").value), height:Number($("vid-height").value), duration_sec:Number($("vid-duration").value), fps:Number($("vid-fps").value), speech_language:$("vid-gguf-spanish").checked ? "es" : "auto", image_strength:Number($("vid-gguf-strength").value)})});
+        const res = await api("/api/video/ltx-gguf", {method:"POST", body:JSON.stringify({model_id:mid, ...comfyOptions(), prompt, image_rel, voice_mode, audio_rel:voice_mode === "audio" ? audio : null, reference_voice_rel:voice_mode === "voice_reference" ? audio : null, negative_prompt:$("vid-neg-prompt").value, seed:Number($("vid-seed").value || 0), width:Number($("vid-width").value), height:Number($("vid-height").value), duration_sec:Number($("vid-duration").value), fps:Number($("vid-fps").value), speech_language:$("vid-gguf-spanish").checked ? "es" : "auto", image_strength:Number($("vid-gguf-strength").value), fit_to_image:$("vid-gguf-fit") ? $("vid-gguf-fit").checked : true})});
         if (!res || !res.job || !res.job.id) throw new Error("El servidor no devolvió una tarea de generación.");
         ggufFeedback("Generación enviada. Puedes seguir el progreso o cancelarla en el panel de tareas.");
         watchJob(res.job);

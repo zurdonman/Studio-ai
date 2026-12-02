@@ -673,6 +673,7 @@
                     <p class="muted">Selecciona arriba un audio propio o autorizado. Audio completo ajusta la duración y pasa por el VAE: la salida puede variar y no garantiza sincronía. La opción de LTX 2.5 no está probada con GPU. Voz de referencia: LTX 2.3 usa ID-LoRA; LTX 2.5 usa MSR V2 y exige imagen. Ambas rutas pueden fallar por memoria o compatibilidad; ninguna garantiza identidad o labios. No combina ambos modos.</p>
                   </div>
                   <label class="check-row"><input type="checkbox" id="vid-gguf-spanish" /> Reforzar que el diálogo sea en español (experimental; no garantiza idioma ni voz).</label>
+                  <label class="check-row"><input type="checkbox" id="vid-gguf-fit" checked /> Respetar el encuadre de la foto (recomendado): ajusta la resolución a la proporción de tu imagen para que la cara no se recorte.</label>
                   <label id="vid-gguf-strength-wrap" class="field-label">Fidelidad del primer fotograma (experimental)
                     <input type="number" id="vid-gguf-strength" min="0.5" max="1" step="0.05" value="1" />
                   </label>

@@ -57,3 +57,42 @@ def make_graph(*, prompt: str, negative_prompt: str, width: int, height: int,
         graph["22"] = n("LTXVImgToVideoInplace", vae=["3", 0], image=["21", 0], latent=["8", 0], strength=image_strength, bypass=False)
         graph["10"]["inputs"]["video_latent"] = ["22", 0]
     return graph
+
+
+def fit_resolution_to_source(src_w: int, src_h: int, *, multiple: int = 32,
+                             min_side: int = 256, max_area: int = 768 * 512) -> tuple[int, int]:
+    """Elige la resolución de vídeo que mejor respeta el aspecto de la imagen fuente.
+
+    LTX genera exactamente en el tamaño del latente: si la foto es vertical y se
+    pide 512×320 (horizontal), el primer fotograma se recorta por el centro y la
+    cara sale cortada. Esta función busca ``w×h`` múltiplos de ``multiple``, con
+    ambos lados >= ``min_side`` y área <= ``max_area``, minimizando la diferencia
+    de aspecto respecto a la fuente (desempate: mayor área útil).
+    """
+    if src_w <= 0 or src_h <= 0:
+        raise ValueError("Dimensiones de imagen inválidas")
+    aspect = src_w / src_h
+    scale = (max_area / float(src_w * src_h)) ** 0.5
+    base_w, base_h = src_w * scale, src_h * scale
+    near_w, near_h = round(base_w / multiple) * multiple, round(base_h / multiple) * multiple
+
+    candidates: set[tuple[int, int]] = set()
+    for w in {max(min_side, max(multiple, near_w - multiple)), max(min_side, near_w),
+              max(min_side, near_w + multiple)}:
+        for h in {max(min_side, max(multiple, near_h - multiple)), max(min_side, near_h),
+                  max(min_side, near_h + multiple)}:
+            candidates.add((w, h))
+
+    valid = [(w, h) for (w, h) in candidates
+             if w % multiple == 0 and h % multiple == 0 and w >= min_side and h >= min_side
+             and w * h <= max_area]
+    if not valid:
+        # Red de seguridad: el mayor cuadrado múltiplo que entra en el área.
+        side = (int(max_area ** 0.5) // multiple) * multiple
+        side = max(min_side, min(side, max_area // min_side))
+        valid = [(side, side)]
+    best_w, best_h = min(
+        valid,
+        key=lambda wh: (abs(wh[0] / wh[1] - aspect), -(wh[0] * wh[1])),
+    )
+    return best_w, best_h

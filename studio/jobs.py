@@ -82,6 +82,17 @@ class JobRecord:
                 self.logs = self.logs[-600:]
 
         hardware_tracker.mark_activity()
+        # Registro persistente: cada línea de la tarea queda en el archivo de log
+        # para poder reconstruir después qué pasó dentro de la aplicación.
+        try:
+            from studio import app_log
+
+            app_log.log_event(
+                "job", "job_log", level=level, job_id=self.id, kind=self.kind,
+                title=self.title, step=step, message=message,
+            )
+        except Exception:
+            pass
         if emit_console:
             icon_map = {
                 "info": "🔹",
@@ -220,6 +231,12 @@ class JobManager:
             colab_console_log(f"═══ INICIO DE TAREA ({job.id}): {title} ═══", icon="🚀")
             job.log(f"Iniciando: {title}", progress=1.0, step="Iniciando...", emit_console=False)
             try:
+                from studio import app_log
+
+                app_log.log_event("job", "job_start", job_id=job.id, kind=job.kind, title=title)
+            except Exception:
+                pass
+            try:
                 job.check_cancelled()
                 res = fn(job)
                 job.check_cancelled()
@@ -234,12 +251,27 @@ class JobManager:
                     progress=100.0,
                     step="Completado (100%)",
                 )
+                try:
+                    from studio import app_log
+
+                    app_log.log_event("job", "job_done", level="success", job_id=job.id,
+                                      kind=job.kind, title=title, duration_seconds=dt,
+                                      result=job.result)
+                except Exception:
+                    pass
             except JobCancelledError as ce:
                 job.status = "cancelled"
                 job.finished_ts = time.time()
                 job.error = str(ce)
                 job.speed_text = ""
                 job.log(str(ce), level="warning", step="Cancelado")
+                try:
+                    from studio import app_log
+
+                    app_log.log_event("job", "job_cancelled", level="warning",
+                                      job_id=job.id, kind=job.kind, title=title)
+                except Exception:
+                    pass
             except Exception as exc:
                 job.status = "failed"
                 job.finished_ts = time.time()
@@ -250,6 +282,13 @@ class JobManager:
                 job.log(f"Error en «{title}»: {exc}", level="error", step=step)
                 for ln in tb_last:
                     job.log(ln, level="error")
+                try:
+                    from studio import app_log
+
+                    app_log.log_exception("job", "job_error", exc, job_id=job.id,
+                                          kind=job.kind, title=title)
+                except Exception:
+                    pass
             finally:
                 if job.status in ("failed", "cancelled"):
                     from studio.memory_manager import flush_ram_and_vram

@@ -145,6 +145,60 @@ app.add_middleware(
 
 app.include_router(mcp_router)
 
+
+@app.middleware("http")
+async def _log_every_request(request: Request, call_next):
+    """Registra cada petición HTTP en el log detallado (método, ruta, estado, duración)."""
+    started = time.time()
+    try:
+        response = await call_next(request)
+    except Exception as exc:
+        from studio import app_log
+
+        app_log.log_event("api", "request_error", level="error", method=request.method,
+                          path=str(request.url.path), error_type=type(exc).__name__,
+                          error=str(exc))
+        raise
+    duration_ms = round((time.time() - started) * 1000, 1)
+    if str(request.url.path).startswith(("/api", "/mcp")):
+        from studio import app_log
+
+        app_log.log_event("api", "request", method=request.method, path=str(request.url.path),
+                          status=response.status_code, duration_ms=duration_ms,
+                          is_slow=duration_ms > 5000)
+    return response
+
+
+# Registro persistente: arranque de la aplicación con el contexto del entorno.
+try:
+    from studio import app_log as _app_log
+
+    _app_log.log_event("app", "startup", message="Aplicación Studio IA iniciada", **_app_log.snapshot_summary())
+except Exception:
+    pass
+
+
+@app.get("/api/logs/tail")
+def api_logs_tail(lines: int = 400) -> Dict[str, Any]:
+    """Últimas líneas del registro detallado persistente, para copiar y pegar."""
+    from studio import app_log
+
+    lines = max(10, min(int(lines), 4000))
+    return {"ok": True, "path": str(app_log.log_path()), "lines": app_log.tail(lines)}
+
+
+@app.get("/api/logs/download")
+def api_logs_download():
+    """Descarga el archivo de registro completo para adjuntarlo en un reporte."""
+    from studio import app_log
+    from fastapi.responses import FileResponse
+
+    if not app_log.log_path().exists():
+        return {"ok": False, "detail": "El registro todavía está vacío."}
+    return FileResponse(str(app_log.log_path()), media_type="text/plain",
+                        filename="studio_app.log")
+
+
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 app.mount("/media", StaticFiles(directory=str(DATA_ROOT)), name="media")
 
@@ -1109,6 +1163,7 @@ class LTXGGUFReq(BaseModel):
     comfy_vram_mode: Literal["auto", "lowvram", "novram", "highvram"] = "auto"
     comfy_evict_models: bool = False
     comfy_keep_loaded: bool = True
+    fit_to_image: bool = True
 
 
 def _comfy_job_function(fn, config, keep_loaded=False):
@@ -1179,7 +1234,8 @@ def api_ltx_gguf(req: LTXGGUFReq) -> Dict[str, Any]:
         raise HTTPException(status_code=400, detail='MSR_IMAGE_REQUIRED: LTX 2.5 necesita imagen y voz de referencia.')
     kwargs = dict(image_path=image, prompt=req.prompt, negative_prompt=req.negative_prompt, seed=req.seed,
                   width=req.width, height=req.height, duration_sec=req.duration_sec, fps=req.fps,
-                  speech_language=req.speech_language, image_strength=req.image_strength)
+                  speech_language=req.speech_language, image_strength=req.image_strength,
+                  fit_to_image=req.fit_to_image)
     if req.model_id in MODELS:
         title = f"LTX 2.5 {'' if req.model_id in {FP8_Q5_ID, NVFP4_Q5_ID} else 'GGUF '}{MODELS[req.model_id][0]} · audio y vídeo (experimental)"
         if req.voice_mode != 'none':
