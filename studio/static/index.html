@@ -1044,26 +1044,40 @@
                 🎙️ Generar Locución
               </button>
 
-              <p class="muted">Los motores anteriores no clonan voces. Para probar clonación independiente utiliza el panel siguiente.</p>
+              <p class="muted">Los motores anteriores no clonan voces. Para clonar usa el panel guiado de abajo.</p>
               <hr style="border:none;border-top:1px solid var(--border);margin:14px 0 10px;" />
-              <h4 class="sub-heading">🧪 Generar diálogo con voz de referencia · Qwen3-TTS</h4>
-              <p class="muted">Sube una muestra limpia autorizada de 3–15 s (unos 5 s recomendados). Reutilízala en cada frase. Modelo experimental sin prueba GPU/L4: no garantiza voz idéntica, texto o idioma. La primera vez descarga ~2,5 GB de pesos más dependencias en un entorno aislado. Apache-2.0; consulta los términos del modelo.</p>
-              <label class="field-label">Muestra de voz autorizada</label>
+              <h4 class="sub-heading">🎙️ Clonador de voz · flujo guiado en 5 pasos</h4>
+              <p class="muted">Clona una voz autorizada (tuya o de quien te dé permiso) para generar frases nuevas. Elige el motor, sube la muestra, escribe su transcripción y la frase nueva, confirma el permiso y genera. El audio queda en la biblioteca, listo para vídeo (LTX «Audio completo»), LipSync o montaje.</p>
+
+              <label class="field-label">Paso 1 · Motor de clonación</label>
+              <select id="clone-engine-select">
+                <option value="qwen3-tts-0.6b-base">Qwen3-TTS 0.6B · ligero (~2,5 GB) · transcripción opcional</option>
+                <option value="fish-s2-pro-experimental">Fish S2-Pro · máxima calidad (~11 GB · pide 24 GB VRAM) · transcripción obligatoria</option>
+              </select>
+              <p class="muted" id="clone-engine-note"></p>
+
+              <label class="field-label">Paso 2 · Muestra de voz autorizada (audio limpio de 3 a 15 s, sin vídeo)</label>
               <div class="row-gap"><select id="clone-reference" class="flex-1"></select><label class="btn btn-secondary btn-sm file-btn">Subir muestra<input id="clone-upload" type="file" accept="audio/*" hidden /></label></div>
-              <label class="field-label">Transcripción exacta de la muestra (opcional; recomendada)</label>
-              <textarea id="clone-transcript" rows="2" maxlength="2000" placeholder="Escribe lo que se oye en la muestra; si la omites se usa solo la identidad vocal."></textarea>
-              <label class="field-label">Frase nueva en español (hasta 500 caracteres)</label>
-              <textarea id="clone-text" rows="3" maxlength="500" placeholder="Escribe la frase nueva que debe decir la voz."></textarea>
+              <div class="vid-steps-note" id="clone-sample-info" role="status" hidden></div>
+
+              <div id="fish-permits" hidden>
+                <p class="muted">Pesos de Fish: <a href="https://huggingface.co/fishaudio/s2-pro/blob/1de9996b6be38b745688de084d87a5633f714e4e/LICENSE.md" target="_blank" rel="noopener noreferrer">Fish Audio Research License</a> (uso no comercial); el <a href="https://github.com/fishaudio/fish-speech/blob/0f8a12e8a651062fdee9c33a894bdccd3a8513f1/LICENSE" target="_blank" rel="noopener noreferrer">código</a> tiene licencia comunitaria separada.</p>
+                <label class="check-row"><input type="checkbox" id="fish-license" /> He leído y acepto las licencias y condiciones de Fish Audio para este uso.</label>
+                <label class="check-row"><input type="checkbox" id="fish-install" /> Autorizo la descarga (~11 GB) y la preparación automática local de Fish S2-Pro.</label>
+              </div>
+
+              <label class="field-label">Paso 3 · Transcripción exacta de la muestra <span id="clone-transcript-hint" class="muted"></span></label>
+              <textarea id="clone-transcript" rows="2" maxlength="2000" placeholder="Escribe exactamente lo que se oye en la muestra."></textarea>
+
+              <label class="field-label">Paso 4 · Frase nueva en español (hasta 500 caracteres)</label>
+              <textarea id="clone-text" rows="3" maxlength="500" placeholder="Escribe la frase nueva que debe decir la voz clonada."></textarea>
+
+              <label class="field-label">Paso 5 · Permiso de uso de la voz</label>
               <label class="check-row"><input type="checkbox" id="clone-authorized" /> Tengo permiso de la persona para utilizar su voz.</label>
-              <button class="btn btn-primary" id="btn-clone-voice">Generar audio con esta voz</button>
+
+              <button class="btn btn-primary btn-lg" id="btn-clone-voice">🎙️ Generar voz clonada</button>
               <div class="vid-steps-note" id="clone-feedback" role="status" hidden></div>
-              <h4 class="sub-heading">🧪 Fish S2-Pro local · TTS y clonación</h4>
-              <p class="muted">Utiliza los campos de arriba. Para clonar, selecciona una muestra autorizada y escribe su transcripción exacta; para TTS sin referencia, pulsa el botón correspondiente. El timbre sin referencia lo elige el modelo: no es diseño de una identidad vocal por descripción. Sin prueba GPU/L4; requiere GPU NVIDIA BF16, y los autores indican al menos 24 GB de VRAM. La primera ejecución puede descargar ~11 GB de pesos más entorno y espacio temporal. Puede fallar por memoria.</p>
-              <p class="muted">Pesos: <a href="https://huggingface.co/fishaudio/s2-pro/blob/1de9996b6be38b745688de084d87a5633f714e4e/LICENSE.md" target="_blank" rel="noopener noreferrer">Fish Audio Research License</a>, uso no comercial; el <a href="https://github.com/fishaudio/fish-speech/blob/0f8a12e8a651062fdee9c33a894bdccd3a8513f1/LICENSE" target="_blank" rel="noopener noreferrer">código</a> tiene licencia comunitaria separada. Consulta sus condiciones y la política de uso.</p>
-              <label class="check-row"><input type="checkbox" id="fish-license" /> He leído y acepto las licencias y condiciones de Fish Audio para este uso.</label>
-              <label class="check-row"><input type="checkbox" id="fish-install" /> Autorizo la descarga y preparación automática local de Fish S2-Pro.</label>
-              <div class="row-gap"><button type="button" class="btn btn-secondary" id="btn-fish-clone">Clonar con Fish</button><button type="button" class="btn btn-secondary" id="btn-fish-tts">TTS Fish sin muestra</button></div>
-              <p class="muted">El audio aparecerá en la biblioteca. Para LTX GGUF elige «Audio completo guía el vídeo»; la salida puede variar por el VAE. Usa frases cortas: GGUF admite audio de 1–20 s.</p>
+              <p class="muted">¿Sin muestra? Solo Fish S2-Pro permite dejar el Paso 2 vacío: el modelo elige un timbre libre (no es clonación de nadie). Con Qwen3-TTS la muestra es obligatoria. Ambos motores son experimentales y sin prueba GPU/L4: pueden fallar por memoria.</p>
               <div id="clone-result" hidden><audio id="clone-result-player" controls preload="none"></audio><div class="row-gap"><a class="btn btn-secondary btn-sm" id="clone-result-download" download>Descargar WAV</a><button class="btn btn-secondary btn-sm" id="clone-result-video">Usar en vídeo GGUF</button></div></div>
 
               <hr style="border:none;border-top:1px solid var(--border);margin:14px 0 10px;" />

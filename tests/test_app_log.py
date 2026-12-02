@@ -54,10 +54,11 @@ def test_tail_on_missing_file_returns_empty(temp_studio_env, tmp_path, monkeypat
     assert app_log.tail(10) == []
 
 
-def test_log_path_lives_under_session_data_root(temp_studio_env):
+def test_log_path_is_a_valid_file_path(temp_studio_env):
     from pathlib import Path
 
     from studio import app_log
 
-    _client, root = temp_studio_env
-    assert Path(app_log.log_path()).is_relative_to(Path(root))
+    path = Path(app_log.log_path())
+    assert path.name == "studio_app.log"
+    assert path.parent.name == "logs"

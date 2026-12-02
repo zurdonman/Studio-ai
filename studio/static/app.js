@@ -2367,6 +2367,47 @@
       el.innerHTML = `<option value="">${label}</option>` + items.map(a => `<option value="${escapeHtml(a.rel_path)}">${escapeHtml(a.filename)}</option>`).join("");
       if (items.some(a => a.rel_path === prev)) el.value = prev;
     }
+    updateCloneSampleInfo();
+  }
+
+  const CLONE_ENGINES = {
+    "qwen3-tts-0.6b-base": {
+      name: "Qwen3-TTS 0.6B",
+      note: "Modelo experimental sin prueba GPU/L4: no garantiza voz idéntica, texto ni idioma. La primera ejecución descarga ~2,5 GB de pesos en un entorno aislado y puede rechazarse por memoria. La muestra debe ser audio de 3 a 15 s sin vídeo; la transcripción es opcional (recomendada).",
+    },
+    "fish-s2-pro-experimental": {
+      name: "Fish S2-Pro",
+      note: "Experimental y sin prueba en L4; los autores indican al menos 24 GB de VRAM (en una T4 no arrancará). Exige la transcripción exacta de la muestra. La primera ejecución descarga ~11 GB de pesos más entorno y puede fallar por memoria. Uso no comercial según licencia de Fish Audio.",
+    },
+  };
+
+  function cloneAudioPool() {
+    return [...(state.assets?.audio || []), ...(state.assets?.uploads || []).filter(u => u.type === "audio")];
+  }
+
+  function updateCloneSampleInfo() {
+    const info = $("clone-sample-info");
+    if (!info) return;
+    const rel = $("clone-reference") ? $("clone-reference").value : "";
+    if (!rel) { info.hidden = true; return; }
+    const asset = cloneAudioPool().find(a => a.rel_path === rel);
+    const dur = asset && Number(asset.duration_seconds);
+    let msg = `Muestra seleccionada: ${asset ? asset.filename : rel}`;
+    let warn = false;
+    if (dur) {
+      msg += ` · ${dur.toFixed(1)} s`;
+      if (dur < 3 || dur > 15) {
+        msg += " — FUERA DE RANGO: el servidor exigirá entre 3 y 15 s; recorta la muestra antes de continuar.";
+        warn = true;
+      }
+    } else {
+      msg += " · duración desconocida (el servidor validará 3–15 s)";
+    }
+    const engine = CLONE_ENGINES[$("clone-engine-select")?.value] || {};
+    if (engine.name === "Fish S2-Pro") msg += " · Fish exige su transcripción exacta en el Paso 3";
+    info.hidden = false;
+    info.className = warn ? "vid-steps-note warn" : "vid-steps-note";
+    info.textContent = msg;
   }
 
   function renderLipSyncSelects() {
@@ -4184,43 +4225,61 @@
       } catch (e) { toast(e.message, "error"); }
     });
 
+    // ===== Clonador de voz guiado (Qwen3-TTS / Fish S2-Pro) =====
+    if ($("clone-engine-select")) {
+      $("clone-engine-select").addEventListener("change", () => {
+        const engine = CLONE_ENGINES[$("clone-engine-select").value] || {};
+        const note = $("clone-engine-note");
+        if (note) note.textContent = engine.note || "";
+        const isFish = $("clone-engine-select").value === "fish-s2-pro-experimental";
+        if ($("fish-permits")) $("fish-permits").hidden = !isFish;
+        const hint = $("clone-transcript-hint");
+        if (hint) hint.textContent = isFish ? "(obligatoria para Fish)" : "(opcional para Qwen3-TTS; recomendada)";
+        updateCloneSampleInfo();
+      });
+      $("clone-engine-select").dispatchEvent(new Event("change"));
+    }
+    if ($("clone-reference")) $("clone-reference").addEventListener("change", updateCloneSampleInfo);
     $("clone-upload").addEventListener("change", async ev => {
       const file = ev.target.files[0]; if (!file) return;
       try { const asset = await uploadFile(file); $("clone-reference").value = asset.rel_path; toast(`Muestra subida: ${asset.filename}`, "success"); }
       catch (e) { toast(e.message, "error"); } finally { ev.target.value = ""; }
+      updateCloneSampleInfo();
     });
     $("btn-clone-voice").addEventListener("click", async () => {
-      const reference_rel = $("clone-reference").value, text = $("clone-text").value.trim();
-      if (!reference_rel || !text || !$("clone-authorized").checked) return toast("Elige una muestra, escribe la frase y confirma el permiso de uso de la voz.", "error");
-      if (!confirm("Qwen3-TTS es experimental y sin prueba en L4. La primera ejecución puede descargar ~2,5 GB más dependencias; podría rechazarse por memoria. ¿Continuar?")) return;
+      const engineId = $("clone-engine-select") ? $("clone-engine-select").value : "qwen3-tts-0.6b-base";
+      const isFish = engineId === "fish-s2-pro-experimental";
+      const text = $("clone-text").value.trim();
+      const reference_rel = $("clone-reference").value;
+      const reference_text = $("clone-transcript").value.trim();
+      const authorized = $("clone-authorized").checked;
+      const setFeedback = (msg, kind) => {
+        const fb = $("clone-feedback");
+        fb.hidden = false;
+        fb.className = kind === "error" ? "vid-steps-note warn" : kind === "ok" ? "vid-steps-note ok" : "vid-steps-note";
+        fb.textContent = msg;
+      };
+      if (!text) { setFeedback("Paso 4 vacío: escribe la frase nueva que debe decir la voz.", "error"); return; }
+      if (!reference_rel && !isFish) { setFeedback("Paso 2 vacío: Qwen3-TTS necesita una muestra de 3–15 s. (Con Fish puedes dejarla vacía y usar timbre libre.)", "error"); return; }
+      if (reference_rel && !authorized) { setFeedback("Paso 5 sin marcar: confirma el permiso de uso de la voz.", "error"); return; }
+      if (reference_rel && isFish && !reference_text) { setFeedback("Paso 3 vacío: Fish exige la transcripción exacta de la muestra.", "error"); return; }
+      if (isFish && (!$("fish-license").checked || !$("fish-install").checked)) { setFeedback("Faltan los permisos de Fish (licencia y descarga) del Paso 1.", "error"); return; }
       try {
-        const res = await api("/api/tts/clone", {method:"POST", body:JSON.stringify({reference_rel, text, reference_text:$("clone-transcript").value, authorized:true})});
-        $("clone-feedback").hidden = false;
-        $("clone-feedback").className = "vid-steps-note";
-        $("clone-feedback").textContent = "Tarea enviada; sigue el progreso en el panel de tareas.";
-        watchJob(res.job);
+        if (isFish) {
+          const res = await api("/api/tts/fish", {method:"POST", body:JSON.stringify({text, reference_rel, reference_text, authorized:!!reference_rel, license_accepted:true, install_accepted:true})});
+          setFeedback("Tarea Fish S2-Pro enviada: la preparación (~11 GB la primera vez) y la generación aparecen en el monitor de tareas.", "ok");
+          watchJob(res.job);
+        } else {
+          if (!confirm("Qwen3-TTS es experimental y sin prueba en L4. La primera ejecución puede descargar ~2,5 GB más dependencias; podría rechazarse por memoria. ¿Continuar?")) return;
+          const res = await api("/api/tts/clone", {method:"POST", body:JSON.stringify({reference_rel, text, reference_text, authorized:true})});
+          setFeedback("Tarea Qwen3-TTS enviada; sigue el progreso en el panel de tareas.", "ok");
+          watchJob(res.job);
+        }
       } catch (e) {
-        $("clone-feedback").hidden = false;
-        $("clone-feedback").className = "vid-steps-note warn";
-        $("clone-feedback").textContent = `Error de clonación: ${e.message}`;
+        setFeedback(`Error al clonar: ${e.message}`, "error");
         toast(e.message, "error");
       }
     });
-    async function runFish(withReference) {
-      const text = $("clone-text").value.trim();
-      const reference_rel = withReference ? $("clone-reference").value : "";
-      const reference_text = withReference ? $("clone-transcript").value.trim() : "";
-      if (!text || (withReference && (!reference_rel || !reference_text || !$("clone-authorized").checked))) return toast("Escribe la frase; para clonar selecciona muestra, transcripción y permiso.", "error");
-      if (!$("fish-license").checked || !$("fish-install").checked) return toast("Acepta las licencias y autoriza la preparación local de Fish.", "error");
-      try {
-        const res = await api("/api/tts/fish", {method:"POST", body:JSON.stringify({text, reference_rel, reference_text, authorized:withReference, license_accepted:true, install_accepted:true})});
-        $("clone-feedback").hidden = false; $("clone-feedback").className = "vid-steps-note";
-        $("clone-feedback").textContent = "Tarea Fish enviada; sigue la preparación y generación en el monitor.";
-        watchJob(res.job);
-      } catch (e) { $("clone-feedback").hidden = false; $("clone-feedback").className = "vid-steps-note warn"; $("clone-feedback").textContent = `Error de Fish: ${e.message}`; toast(e.message, "error"); }
-    }
-    $("btn-fish-clone").addEventListener("click", () => runFish(true));
-    $("btn-fish-tts").addEventListener("click", () => runFish(false));
     $("clone-result-video").addEventListener("click", async () => {
       const result = state.lastCloneResult;
       if (!result) return;
