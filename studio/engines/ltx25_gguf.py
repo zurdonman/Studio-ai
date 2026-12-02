@@ -336,7 +336,8 @@ def prepare(model_id: str, *, job: Any) -> dict:
 
 def _generate_once(*, model_id: str, image_path: Path | None, prompt: str, negative_prompt: str, seed: int, job: Any,
              width: int, height: int, duration_sec: float, fps: int, speech_language: str, image_strength: float,
-             voice_mode: str = 'none', voice_path: Path | None = None, fit_to_image: bool = True) -> dict:
+             voice_mode: str = 'none', voice_path: Path | None = None, fit_to_image: bool = True,
+             voice_segments: list | None = None) -> dict:
     from studio import app_log
     from studio.engines.ltx23_voice import add_voice_graph, frames_for_audio
     started = time.monotonic()
@@ -352,6 +353,20 @@ def _generate_once(*, model_id: str, image_path: Path | None, prompt: str, negat
                 image_size = (_im.width, _im.height)
         except Exception:
             image_size = None
+    combined_voice_path: Path | None = None
+    if voice_mode == 'audio' and voice_segments:
+        # Timeline multi-personaje: mezcla los clips en sus segundos de inicio.
+        from studio.engines.ffmpeg_utils import mix_voice_segments_to_wav
+        common.TEMP_DIR.mkdir(parents=True, exist_ok=True)
+        combined_voice_path = common.TEMP_DIR / f"voice_timeline_{uuid.uuid4().hex[:10]}.wav"
+        combined_info = mix_voice_segments_to_wav(
+            [{'path': seg.get('path'), 'start_sec': seg.get('start_sec'), 'volume': seg.get('volume')}
+             for seg in voice_segments],
+            combined_voice_path, job=job,
+        )
+        job.log(f"Timeline multi-personaje listo: {len(voice_segments)} voces en {combined_info['duration_seconds']:.2f} s.",
+                step='Timeline de voces')
+        voice_path = combined_voice_path
     frames = common.frames_for_duration(duration_sec, fps)
     if voice_mode not in ('none', 'audio', 'voice_reference') or (voice_mode == 'none') != (voice_path is None):
         raise ValueError('El modo de audio y el archivo deben coincidir.')
@@ -385,7 +400,8 @@ def _generate_once(*, model_id: str, image_path: Path | None, prompt: str, negat
                       fit_to_image=bool(fit_to_image and image_path is not None),
                       requested_size=[requested_width, requested_height], final_size=[width, height],
                       frames=frames, fps=fps, duration_sec=duration_sec, image_strength=image_strength,
-                      voice_mode=voice_mode, seed=seed, speech_language=speech_language)
+                      voice_mode=voice_mode, seed=seed, speech_language=speech_language,
+                      voice_segments=[{'start_sec': seg.get('start_sec'), 'volume': seg.get('volume')} for seg in (voice_segments or [])])
     # Validate the graph before any download; the file names below are placeholders only.
     make_graph25(prompt=effective, negative_prompt=negative_prompt, width=width, height=height, frames=frames, fps=fps,
                  seed=seed, image_name='input.png' if image_path else None, image_strength=image_strength,
@@ -478,6 +494,8 @@ def _generate_once(*, model_id: str, image_path: Path | None, prompt: str, negat
                 (session.input_dir / audio_name).unlink(missing_ok=True)
             if generated:
                 generated.unlink(missing_ok=True)
+            if combined_voice_path:
+                combined_voice_path.unlink(missing_ok=True)
         except Exception:
             completed = False
             raise
@@ -503,12 +521,13 @@ def _generate_once(*, model_id: str, image_path: Path | None, prompt: str, negat
 @serialized_gpu_operation(slots=('video',), managed=True)
 def generate(*, model_id: str, image_path: Path | None, prompt: str, negative_prompt: str, seed: int, job: Any,
              width: int, height: int, duration_sec: float, fps: int, speech_language: str, image_strength: float,
-             voice_mode: str = 'none', voice_path: Path | None = None, fit_to_image: bool = True) -> dict:
+             voice_mode: str = 'none', voice_path: Path | None = None, fit_to_image: bool = True,
+             voice_segments: list | None = None) -> dict:
     """Retry only explicit shared-runtime compatibility failures, after cleanup."""
     kwargs = dict(model_id=model_id, image_path=image_path, prompt=prompt, negative_prompt=negative_prompt,
                   seed=seed, job=job, width=width, height=height, duration_sec=duration_sec, fps=fps,
                   speech_language=speech_language, image_strength=image_strength, voice_mode=voice_mode, voice_path=voice_path,
-                  fit_to_image=fit_to_image)
+                  fit_to_image=fit_to_image, voice_segments=voice_segments)
     try:
         return _generate_once(**kwargs)
     except Exception as exc:

@@ -671,6 +671,14 @@
                       </select>
                     </label>
                     <p class="muted">Selecciona arriba un audio propio o autorizado. Audio completo ajusta la duración y pasa por el VAE: la salida puede variar y no garantiza sincronía. La opción de LTX 2.5 no está probada con GPU. Voz de referencia: LTX 2.3 usa ID-LoRA; LTX 2.5 usa MSR V2 y exige imagen. Ambas rutas pueden fallar por memoria o compatibilidad; ninguna garantiza identidad o labios. No combina ambos modos.</p>
+                    <div id="vid-gguf-segments-wrap" hidden style="margin-top:8px;border:1px solid var(--border);border-radius:12px;padding:10px;">
+                      <div class="row-gap" style="justify-content:space-between;flex-wrap:wrap;">
+                        <label class="field-label" style="margin:0;">🗣️ Timeline de voces multi-personaje</label>
+                        <button type="button" class="btn btn-ghost btn-sm" id="btn-add-vid-voice-segment">➕ Añadir voz al timeline</button>
+                      </div>
+                      <p class="muted" style="margin-top:6px;">Cada clip de voz suena a partir de su segundo (0 = comienza ya) y LTX genera el vídeo hablando con esas voces, sin lipsync posterior. Máximo 10 clips y 20 s en total. Importante: escribe en el prompt quién habla en cada momento, por ejemplo: <em>El hombre de la izquierda dice: «Buenas tardes» y la mujer responde: «Vamos a la playa».</em></p>
+                      <div id="vid-gguf-voice-segments" class="form-stack"></div>
+                    </div>
                   </div>
                   <label class="check-row"><input type="checkbox" id="vid-gguf-spanish" /> Reforzar que el diálogo sea en español (experimental; no garantiza idioma ni voz).</label>
                   <label class="check-row"><input type="checkbox" id="vid-gguf-fit" checked /> Respetar el encuadre de la foto (recomendado): ajusta la resolución a la proporción de tu imagen para que la cara no se recorte.</label>

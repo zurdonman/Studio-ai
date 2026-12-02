@@ -928,7 +928,8 @@ def generate_gguf(*, image_path: Path | None, prompt: str, negative_prompt: str,
                   width: int = 512, height: int = 320, duration_sec: float = 2.0, fps: int = 24,
                   speech_language: str = "auto", image_strength: float = 1.0,
                   voice_mode: str = "none", voice_path: Path | None = None,
-                  fit_to_image: bool = True) -> dict:
+                  fit_to_image: bool = True,
+                  voice_segments: list[dict] | None = None) -> dict:
     from studio import app_log
     from studio.engines.ltx23_voice import add_voice_graph, frames_for_audio
     started = time.monotonic()
@@ -947,6 +948,25 @@ def generate_gguf(*, image_path: Path | None, prompt: str, negative_prompt: str,
     if voice_mode not in ('none', 'audio', 'voice_reference') or (voice_mode == 'none') != (voice_path is None):
         raise ValueError('Modo de voz y archivo no coinciden')
     voice_info = None
+    combined_voice_path: Path | None = None
+    if voice_mode == 'audio' and voice_segments:
+        # Timeline multi-personaje: cada clip suena en su segundo de inicio.
+        # Se mezcla a una sola pista que guía el vídeo A/V nativo de LTX.
+        from studio.engines.ffmpeg_utils import mix_voice_segments_to_wav
+        TEMP_DIR.mkdir(parents=True, exist_ok=True)
+        combined_voice_path = TEMP_DIR / f"voice_timeline_{uuid.uuid4().hex[:10]}.wav"
+        combined_info = mix_voice_segments_to_wav(
+            [{"path": seg.get("path"), "start_sec": seg.get("start_sec"), "volume": seg.get("volume")}
+             for seg in voice_segments],
+            combined_voice_path,
+            job=job,
+        )
+        job.log(
+            f"Timeline multi-personaje listo: {len(voice_segments)} voces en {combined_info['duration_seconds']:.2f} s. "
+            "Escribe en el prompt quién habla en cada momento.",
+            step="Timeline de voces",
+        )
+        voice_path = combined_voice_path
     if voice_path is not None:
         voice_info = probe_media_info(voice_path)
         audio_seconds = float(voice_info.get('duration_seconds') or 0)
@@ -990,6 +1010,7 @@ def generate_gguf(*, image_path: Path | None, prompt: str, negative_prompt: str,
         final_size=[width, height], frames=frames, fps=fps,
         duration_sec=duration_sec, image_strength=image_strength,
         voice_mode=voice_mode, seed=seed, speech_language=speech_language,
+        voice_segments=[{"start_sec": seg.get("start_sec"), "volume": seg.get("volume")} for seg in (voice_segments or [])],
     )
     if duration_sec > 10:
         job.log("Más de 10 s es experimental; un clip de 20 s se probó en L4 con caché, pero otras condiciones pueden superar la memoria disponible.", level="warning")
@@ -1078,6 +1099,8 @@ def generate_gguf(*, image_path: Path | None, prompt: str, negative_prompt: str,
                 (session.input_dir / audio_name).unlink(missing_ok=True)
             if generated:
                 generated.unlink(missing_ok=True)
+            if combined_voice_path:
+                combined_voice_path.unlink(missing_ok=True)
         except Exception:
             completed = False
             raise

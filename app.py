@@ -1145,6 +1145,12 @@ def api_generate_h3(req: H3GenerateReq) -> Dict[str, Any]:
     return {"ok": True, "job": job.to_dict()}
 
 
+class VoiceSegmentReqItem(BaseModel):
+    audio_rel: str
+    start_sec: float = Field(default=0.0, ge=0.0, le=20.0)
+    volume: float = Field(default=1.0, ge=0.1, le=2.0)
+
+
 class LTXGGUFReq(BaseModel):
     model_id: Literal["ltx-2.3-distilled-gguf-q4-experimental", "ltx-2.5-distilled-gguf-ud-q2-experimental", "ltx-2.5-distilled-gguf-ud-q4-experimental", "ltx-2.5-distilled-gguf-ud-q2-gemma-q5-experimental", "ltx-2.5-distilled-gguf-q4km-gemma-q5-experimental", "ltx-2.5-distilled-gguf-ud-q4-gemma-q5-experimental", "ltx-2.5-distilled-comfy-fp8-gemma-q5-experimental", "ltx-2.5-distilled-comfy-nvfp4-gemma-q5-experimental"] = "ltx-2.3-distilled-gguf-q4-experimental"
     prompt: str = Field(min_length=1, max_length=3000)
@@ -1164,6 +1170,7 @@ class LTXGGUFReq(BaseModel):
     comfy_evict_models: bool = False
     comfy_keep_loaded: bool = True
     fit_to_image: bool = True
+    dialogue_segments: List[VoiceSegmentReqItem] = Field(default_factory=list)
 
 
 def _comfy_job_function(fn, config, keep_loaded=False):
@@ -1208,12 +1215,20 @@ def api_ltx_gguf(req: LTXGGUFReq) -> Dict[str, Any]:
     from studio.engines.ltx25_gguf import MODELS, FP8_Q5_ID, NVFP4_Q5_ID, generate as generate25
     if not req.prompt.strip():
         raise HTTPException(status_code=400, detail="Describe la escena.")
-    if ((req.voice_mode == 'none' and (req.audio_rel or req.reference_voice_rel))
-        or (req.voice_mode == 'audio' and (not req.audio_rel or req.reference_voice_rel))
-        or (req.voice_mode == 'voice_reference' and (not req.reference_voice_rel or req.audio_rel))):
-        raise HTTPException(status_code=400, detail='Selecciona exactamente el archivo correspondiente al modo de voz, sin entradas ignoradas.')
-    voice_rel = req.audio_rel if req.voice_mode == 'audio' else req.reference_voice_rel if req.voice_mode == 'voice_reference' else None
+    if ((req.voice_mode == 'none' and (req.audio_rel or req.reference_voice_rel or req.dialogue_segments))
+        or (req.voice_mode == 'audio' and (req.reference_voice_rel or (req.audio_rel and req.dialogue_segments)))
+        or (req.voice_mode == 'voice_reference' and (not req.reference_voice_rel or req.audio_rel or req.dialogue_segments))):
+        raise HTTPException(status_code=400, detail='Selecciona exactamente el archivo o timeline correspondiente al modo de voz, sin entradas ignoradas.')
+    if req.voice_mode == 'audio' and not req.audio_rel and not req.dialogue_segments:
+        raise HTTPException(status_code=400, detail='El modo «Audio completo guía el vídeo» necesita un archivo de audio o una timeline de voces.')
+    voice_rel = req.audio_rel if req.voice_mode == 'audio' and req.audio_rel else req.reference_voice_rel if req.voice_mode == 'voice_reference' else None
     voice = _resolve_media_rel(voice_rel) if voice_rel else None
+    voice_segments_resolved: List[Dict[str, Any]] = []
+    for idx_seg, seg in enumerate(req.dialogue_segments or [], start=1):
+        seg_path = _resolve_media_rel(seg.audio_rel)
+        if not seg_path:
+            raise HTTPException(status_code=400, detail=f"No se encontró el audio del turno #{idx_seg}: {seg.audio_rel}")
+        voice_segments_resolved.append({"path": seg_path, "start_sec": seg.start_sec, "volume": seg.volume})
     if voice_rel:
         if voice is None:
             raise HTTPException(status_code=400, detail='El archivo de audio no está disponible.')
@@ -1236,15 +1251,21 @@ def api_ltx_gguf(req: LTXGGUFReq) -> Dict[str, Any]:
                   width=req.width, height=req.height, duration_sec=req.duration_sec, fps=req.fps,
                   speech_language=req.speech_language, image_strength=req.image_strength,
                   fit_to_image=req.fit_to_image)
+    if req.voice_mode == 'audio' and voice_segments_resolved:
+        kwargs.update(voice_segments=voice_segments_resolved)
     if req.model_id in MODELS:
         title = f"LTX 2.5 {'' if req.model_id in {FP8_Q5_ID, NVFP4_Q5_ID} else 'GGUF '}{MODELS[req.model_id][0]} · audio y vídeo (experimental)"
         if req.voice_mode != 'none':
             kwargs.update(voice_mode=req.voice_mode, voice_path=voice)
+        if voice_segments_resolved:
+            title = f"LTX 2.5 · timeline de {len(voice_segments_resolved)} voces (experimental)"
         fn = lambda j: generate25(model_id=req.model_id, job=j, **kwargs)
     else:
         title = "LTX 2.3 GGUF Q4 · audio y vídeo (experimental)"
         if req.voice_mode != 'none':
             kwargs.update(voice_mode=req.voice_mode, voice_path=voice)
+        if voice_segments_resolved:
+            title = f"LTX 2.3 GGUF · timeline de {len(voice_segments_resolved)} voces (experimental)"
         fn = lambda j: generate_gguf(job=j, **kwargs)
     job = job_manager.submit(kind="video", title=title, fn=_comfy_job_function(fn, config, req.comfy_keep_loaded))
     return {"ok": True, "job": job.to_dict()}

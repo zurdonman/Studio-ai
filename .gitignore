@@ -28,3 +28,4 @@ cloudflared.exe
 
 # estado del canal (vive en la rama studio-channel, no en main)
 channel/agent_state.json
+.venv-test/

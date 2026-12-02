@@ -2428,6 +2428,29 @@
     });
   }
 
+  function addVidGgufVoiceSegment(prefill = {}) {
+    const wrap = $("vid-gguf-voice-segments");
+    if (!wrap) return;
+    const row = document.createElement("div");
+    row.className = "vid-voice-segment";
+    row.style.cssText = "border:1px solid var(--border);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px;margin-top:8px;";
+    row.innerHTML = `
+      <select class="seg-audio" style="width:100%;"></select>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <label class="muted" style="display:flex;align-items:center;gap:4px;">Inicio (s)
+          <input type="number" class="seg-start" min="0" max="20" step="0.1" value="${Number(prefill.start_sec) || 0}" style="width:76px;" />
+        </label>
+        <label class="muted" style="display:flex;align-items:center;gap:4px;">Vol
+          <input type="number" class="seg-vol" min="0.1" max="2" step="0.1" value="${Number(prefill.volume) || 1}" style="width:64px;" />
+        </label>
+        <span class="muted" style="flex:1;">el vídeo hablará con esta voz desde este momento</span>
+        <button type="button" class="btn btn-ghost btn-sm seg-remove" title="Quitar esta voz">✕</button>
+      </div>`;
+    row.querySelector(".seg-remove").addEventListener("click", () => row.remove());
+    wrap.appendChild(row);
+    if (prefill.audio_rel) row.querySelector(".seg-audio").value = prefill.audio_rel;
+  }
+
   function addLipSyncTurn(prefill = {}) {
     const wrap = $("lipsync-turns");
     if (!wrap) return;
@@ -2864,6 +2887,16 @@
         )
         .join("");
     if (prevAud) audSel.value = prevAud;
+
+    // Timeline de voces multi-personaje del flujo LTX: refrescar los desplegables
+    document.querySelectorAll("#vid-gguf-voice-segments .vid-voice-segment").forEach((row) => {
+      const sel = row.querySelector(".seg-audio");
+      if (!sel) return;
+      const prev = sel.value;
+      sel.innerHTML = `<option value="">-- Elige la voz de este turno --</option>` +
+        allAudio.map((a) => `<option value="${escapeHtml(a.rel_path)}">${escapeHtml(a.filename)} (${a.duration_seconds || "?"}s)</option>`).join("");
+      if (prev) sel.value = prev;
+    });
 
     const vStrip = $("video-gallery-strip");
     const vids = state.assets.videos;
@@ -4048,8 +4081,20 @@
       const mid = $("select-video-model").value;
       const voice_mode = $("vid-gguf-voice-mode").value;
       const audio = $("vid-source-audio").value || null;
-      if (voice_mode === "none" && audio) return showInputError("Desmarca la pista o selecciona un modo de audio para LTX.");
-      if (voice_mode !== "none" && !audio) return showInputError("Selecciona o sube un archivo de audio para el modo de voz.");
+      // Timeline de voces multi-personaje (solo modo «audio completo»)
+      const segRows = Array.from(document.querySelectorAll("#vid-gguf-voice-segments .vid-voice-segment"));
+      const voiceSegments = segRows
+        .map((row) => ({
+          audio_rel: (row.querySelector(".seg-audio") || {}).value || "",
+          start_sec: Number((row.querySelector(".seg-start") || {}).value || 0),
+          volume: Number((row.querySelector(".seg-vol") || {}).value || 1),
+        }))
+        .filter((s) => s.audio_rel);
+      const incompleteSegs = segRows.length - voiceSegments.length;
+      if (incompleteSegs > 0) return showInputError("Hay voces del timeline sin audio: elige la pista o quítala (✕).");
+      if (voice_mode === "none" && (audio || voiceSegments.length)) return showInputError("Desmarca la pista o selecciona un modo de audio para LTX.");
+      if (voice_mode === "audio" && !audio && !voiceSegments.length) return showInputError("Selecciona un audio o añade voces al timeline multi-personaje.");
+      if (voice_mode !== "none" && voice_mode !== "audio" && !audio) return showInputError("Selecciona o sube un archivo de audio para el modo de voz.");
       if (voice_mode === "voice_reference" && mid !== GGUF_MODEL_ID && !image_rel) return showInputError("MSR LTX 2.5 necesita Imagen a Vídeo y una imagen de referencia.");
       if (sub === "i2v" && !image_rel) return showInputError("Selecciona un primer fotograma para Imagen a Vídeo.");
       const m = state.catalog.find(x => x.id === mid);
@@ -4058,7 +4103,7 @@
       try {
         $("ltx-gguf-error").hidden = true;
         ggufFeedback("Enviando solicitud de generación LTX…");
-        const res = await api("/api/video/ltx-gguf", {method:"POST", body:JSON.stringify({model_id:mid, ...comfyOptions(), prompt, image_rel, voice_mode, audio_rel:voice_mode === "audio" ? audio : null, reference_voice_rel:voice_mode === "voice_reference" ? audio : null, negative_prompt:$("vid-neg-prompt").value, seed:Number($("vid-seed").value || 0), width:Number($("vid-width").value), height:Number($("vid-height").value), duration_sec:Number($("vid-duration").value), fps:Number($("vid-fps").value), speech_language:$("vid-gguf-spanish").checked ? "es" : "auto", image_strength:Number($("vid-gguf-strength").value), fit_to_image:$("vid-gguf-fit") ? $("vid-gguf-fit").checked : true})});
+        const res = await api("/api/video/ltx-gguf", {method:"POST", body:JSON.stringify({model_id:mid, ...comfyOptions(), prompt, image_rel, voice_mode, audio_rel:voice_mode === "audio" && !voiceSegments.length ? audio : null, reference_voice_rel:voice_mode === "voice_reference" ? audio : null, dialogue_segments:voice_mode === "audio" ? voiceSegments.map((s) => ({audio_rel:s.audio_rel, start_sec:s.start_sec, volume:s.volume})) : [], negative_prompt:$("vid-neg-prompt").value, seed:Number($("vid-seed").value || 0), width:Number($("vid-width").value), height:Number($("vid-height").value), duration_sec:Number($("vid-duration").value), fps:Number($("vid-fps").value), speech_language:$("vid-gguf-spanish").checked ? "es" : "auto", image_strength:Number($("vid-gguf-strength").value), fit_to_image:$("vid-gguf-fit") ? $("vid-gguf-fit").checked : true})});
         if (!res || !res.job || !res.job.id) throw new Error("El servidor no devolvió una tarea de generación.");
         ggufFeedback("Generación enviada. Puedes seguir el progreso o cancelarla en el panel de tareas.");
         watchJob(res.job);
@@ -4068,6 +4113,17 @@
         ggufFeedback(`No se ha iniciado la generación: ${error.message}`, true);
         toast(error.message, "error");
       }
+    }
+
+    // Timeline de voces multi-personaje: visibilidad y botón
+    if ($("vid-gguf-voice-mode")) {
+      $("vid-gguf-voice-mode").addEventListener("change", () => {
+        const wrap = $("vid-gguf-segments-wrap");
+        if (wrap) wrap.hidden = $("vid-gguf-voice-mode").value !== "audio";
+      });
+    }
+    if ($("btn-add-vid-voice-segment")) {
+      $("btn-add-vid-voice-segment").addEventListener("click", () => addVidGgufVoiceSegment());
     }
 
     $("btn-refresh-clips").addEventListener("click", async () => {

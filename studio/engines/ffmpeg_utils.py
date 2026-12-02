@@ -635,3 +635,71 @@ def render_montage_mp4(
         return final_info
     finally:
         shutil.rmtree(work_dir, ignore_errors=True)
+
+
+def mix_voice_segments_to_wav(
+    segments: List[Dict[str, Any]],
+    output_wav: Path,
+    job: Optional[JobRecord] = None,
+) -> Dict[str, Any]:
+    """Construye una única pista WAV (mono 44100 Hz PCM) colocando cada clip de voz
+    en su segundo de inicio, para guiar la generación A/V nativa de LTX con varias
+    voces de personajes (modo «audio completo»).
+
+    ``segments``: lista de dicts con ``path``, ``start_sec`` (>= 0) y ``volume`` (0.1–2).
+    Devuelve la información FFmpeg de la pista combinada (duración incluida).
+    """
+    valid_segments: List[Tuple[Path, float, float, float]] = []
+    for idx, seg in enumerate(segments, start=1):
+        path = Path(str(seg.get("path") or "")).expanduser()
+        if not path.exists() or path.stat().st_size == 0:
+            raise ValueError(f"El clip de voz #{idx} no existe o está vacío.")
+        info = probe_media_info(path)
+        if not info.get("has_audio") or info.get("has_video"):
+            raise ValueError(f"El clip de voz #{idx} debe ser audio sin pista de vídeo.")
+        duration = max(0.1, float(info.get("duration_seconds") or 0.1))
+        start = max(0.0, float(seg.get("start_sec") or 0.0))
+        volume = max(0.1, min(2.0, float(seg.get("volume") or 1.0)))
+        valid_segments.append((path, start, volume, duration))
+
+    if not valid_segments:
+        raise ValueError("Añade al menos un clip de voz al timeline.")
+    if len(valid_segments) > 10:
+        raise ValueError("Máximo 10 clips de voz por timeline.")
+
+    total = max(start + dur for _, start, _, dur in valid_segments)
+    if total > 20.5:
+        raise ValueError(
+            f"El timeline de voces dura {total:.1f} s; LTX admite un máximo de 20 s. "
+            "Recorta los clips o reduce los silencios."
+        )
+
+    ffmpeg_bin = get_ffmpeg_bin()
+    cmd: List[str] = [ffmpeg_bin, "-hide_banner", "-loglevel", "error"]
+    chain_parts: List[str] = []
+    mix_labels = ""
+    for i, (path, start, volume, _dur) in enumerate(valid_segments):
+        cmd += ["-i", str(path)]
+        delay_ms = int(round(start * 1000))
+        chain_parts.append(
+            f"[{i}:a]aresample=44100,aformat=channel_layouts=mono,"
+            f"volume={volume:.2f},adelay={delay_ms}[a{i}]"
+        )
+        mix_labels += f"[a{i}]"
+    chain_parts.append(
+        f"{mix_labels}amix=inputs={len(valid_segments)}:duration=longest:normalize=0,"
+        f"apad=whole_dur={total:.3f},atrim=0:{total:.3f}[aout]"
+    )
+    cmd += ["-filter_complex", ";".join(chain_parts), "-map", "[aout]",
+            "-c:a", "pcm_s16le", "-ar", "44100", "-ac", "1", "-y", str(output_wav)]
+
+    if job:
+        job.log(
+            f"Mezclando timeline de {len(valid_segments)} voces (duración total {total:.2f} s)...",
+            step="Construyendo timeline de voces",
+        )
+    output_wav.parent.mkdir(parents=True, exist_ok=True)
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    if res.returncode != 0:
+        raise RuntimeError(f"FFmpeg falló al mezclar el timeline de voces: {res.stderr.strip()}")
+    return probe_media_info(output_wav)
