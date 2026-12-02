@@ -102,9 +102,14 @@ def synthesize(*, text: str, reference_path: Path | None, reference_text: str, j
     if reference_path and not transcript: raise ValueError('Fish necesita la transcripción exacta de la muestra.')
     if not reference_path and transcript: raise ValueError('La transcripción requiere una muestra de voz.')
     gpu = common.query_gpu_info()
-    if not gpu.get('has_gpu') or not gpu.get('bf16_supported'):
-        raise RuntimeError('FISH_GPU_UNSUPPORTED: se requiere GPU NVIDIA CUDA con BF16.')
-    job.log('Fish S2-Pro experimental: requisitos oficiales de al menos 24 GB de VRAM; no validado en L4.', level='warning')
+    from studio.engines.clone_precision import pick_precision, precision_warning
+    precision = pick_precision(gpu)
+    if precision is None:
+        raise RuntimeError('FISH_GPU_UNSUPPORTED: se requiere GPU NVIDIA CUDA (BF16 o FP16).')
+    half = precision == 'float16'
+    warning = precision_warning('Fish S2-Pro', precision)
+    if warning: job.log(warning, level='warning', step='Precisión FP16')
+    job.log('Fish S2-Pro experimental: requisitos oficiales de al menos 24 GB de VRAM; no validado en L4. En una T4 de 14,5 GiB el gestor de memoria lo bloqueará si no cabe.', level='warning')
     job.comfy_keep_loaded = True
     common._switch_to_idle(job)
     # One-shot workers release GPU on success, cancellation and failure. Do not
@@ -119,7 +124,7 @@ def synthesize(*, text: str, reference_path: Path | None, reference_text: str, j
         with tempfile.TemporaryDirectory(prefix='fish-s2-', dir=TEMP_DIR) as tmp:
             work = Path(tmp); result = work/'audio.wav'; request = work/'request.json'
             request.write_text(json.dumps({'text': text, 'transcript': transcript, 'reference': str(reference) if reference else None,
-                                           'output': str(result)}, ensure_ascii=False), encoding='utf8')
+                                           'output': str(result), 'half': half}, ensure_ascii=False), encoding='utf8')
             request.chmod(0o600)
             env = common._runtime_env(); env['HF_HUB_OFFLINE']='1'; env['TRANSFORMERS_OFFLINE']='1'
             common._command([str(py), str(Path(__file__).with_name('fish_s2_worker.py')), str(ROOT/'source'), str(WEIGHTS), str(request)],

@@ -14,15 +14,21 @@ def write_reply(path, result):
 
 def main():
     source, model_path, directory = map(Path, sys.argv[1:4])
+    precision = sys.argv[4] if len(sys.argv) > 4 else 'bfloat16'
     sys.path.insert(0, str(source))
     ready = directory / 'ready.json'
     try:
         import torch
         import soundfile as sf
         from qwen_tts import Qwen3TTSModel
-        if not torch.cuda.is_available() or not torch.cuda.is_bf16_supported():
-            raise RuntimeError('QWEN_GPU_UNSUPPORTED: se necesita GPU CUDA compatible con BF16')
-        model = Qwen3TTSModel.from_pretrained(str(model_path), device_map='cuda:0', dtype=torch.bfloat16, attn_implementation='sdpa')
+        if precision not in ('bfloat16', 'float16'):
+            raise RuntimeError(f'QWEN_PRECISION_INVALID: {precision}')
+        if not torch.cuda.is_available():
+            raise RuntimeError('QWEN_GPU_UNSUPPORTED: se necesita GPU CUDA')
+        if precision == 'bfloat16' and not torch.cuda.is_bf16_supported():
+            precision = 'float16'
+        torch_dtype = getattr(torch, precision)
+        model = Qwen3TTSModel.from_pretrained(str(model_path), device_map='cuda:0', dtype=torch_dtype, attn_implementation='sdpa')
         write_reply(ready, {'ok': True})
     except BaseException as exc:
         traceback.print_exc()

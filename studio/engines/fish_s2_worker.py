@@ -15,11 +15,13 @@ def main():
     request = json.loads(request_file.read_text(encoding='utf8'))
     sys.path.insert(0, str(source))
     import torch
-    if not torch.cuda.is_available() or not torch.cuda.is_bf16_supported():
+    if not torch.cuda.is_available():
         raise RuntimeError('CUDA_BF16_REQUIRED')
     from fish_speech.models.text2semantic.inference import main as cli
     args = ['--text', request['text'], '--checkpoint-path', str(weights), '--device', 'cuda',
             '--output', request['output'], '--output-dir', str(request_file.parent), '--seed', '42']
+    if request.get('half'):
+        args += ['--half']
     if request.get('reference'):
         args += ['--prompt-audio', request['reference'], '--prompt-text', request['transcript']]
     cli.main(args=args, standalone_mode=False)

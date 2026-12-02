@@ -1363,13 +1363,19 @@ class VoiceCloneReq(BaseModel):
     reference_rel: str = Field(min_length=1)
     reference_text: str = Field(default="", max_length=2000)
     authorized: bool = False
+    engine_id: Literal["qwen3-tts-0.6b-base", "f5-tts-base-experimental"] = "qwen3-tts-0.6b-base"
 
 
 @app.post("/api/tts/clone")
 def api_clone_voice(req: VoiceCloneReq) -> Dict[str, Any]:
     from studio.engines.voice_clone_reference import validate_clone_request, MIN_REFERENCE_SECONDS, MAX_REFERENCE_SECONDS, MAX_REFERENCE_BYTES
     from studio.engines.ffmpeg_utils import probe_media_info
-    from studio.engines.qwen_clone import ENGINE, synthesize
+    if req.engine_id == "f5-tts-base-experimental":
+        from studio.engines.f5_tts import synthesize, ENGINE
+        title = "Voz clonada F5-TTS Base (experimental)"
+    else:
+        from studio.engines.qwen_clone import ENGINE, synthesize
+        title = "Voz de referencia Qwen3-TTS (experimental)"
     if not req.authorized:
         raise HTTPException(status_code=400, detail="Confirma que tienes permiso para usar esta voz.")
     try:
@@ -1385,7 +1391,7 @@ def api_clone_voice(req: VoiceCloneReq) -> Dict[str, Any]:
         raise
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    job = job_manager.submit(kind="tts", title="Voz de referencia Qwen3-TTS (experimental)",
+    job = job_manager.submit(kind="tts", title=title,
         fn=lambda j: synthesize(text=req.text, reference_path=reference, reference_text=req.reference_text, job=j))
     return {"ok": True, "job": job.to_dict()}
 

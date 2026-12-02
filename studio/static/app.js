@@ -2380,11 +2380,18 @@
   const CLONE_ENGINES = {
     "qwen3-tts-0.6b-base": {
       name: "Qwen3-TTS 0.6B",
-      note: "Modelo experimental sin prueba GPU/L4: no garantiza voz idéntica, texto ni idioma. La primera ejecución descarga ~2,5 GB de pesos en un entorno aislado y puede rechazarse por memoria. La muestra debe ser audio de 3 a 15 s sin vídeo; la transcripción es opcional (recomendada).",
+      note: "Modelo experimental: no garantiza voz idéntica, texto ni idioma. La primera ejecución descarga ~2,5 GB en un entorno aislado. Funciona en BF16 (L4/A100) y en FP16 en una T4. La muestra debe ser audio de 3 a 15 s sin vídeo; la transcripción es opcional (recomendada).",
+      transcript_required: false, reference_required: true, endpoint: "/api/tts/clone", fish: false,
+    },
+    "f5-tts-base-experimental": {
+      name: "F5-TTS Base",
+      note: "Motor ligero (~1,5 GB + vocoder) pensado para GPUs modestas: cabe en una T4. Exige la transcripción exacta de la muestra (usa el botón 🪄 de transcripción automática). Pesos con licencia CC-BY-NC-4.0 (uso no comercial); código MIT. Experimental y sin prueba específica: puede fallar por memoria o compatibilidad.",
+      transcript_required: true, reference_required: true, endpoint: "/api/tts/clone", fish: false,
     },
     "fish-s2-pro-experimental": {
       name: "Fish S2-Pro",
-      note: "Experimental y sin prueba en L4; los autores indican al menos 24 GB de VRAM (en una T4 no arrancará). Exige la transcripción exacta de la muestra. La primera ejecución descarga ~11 GB de pesos más entorno y puede fallar por memoria. Uso no comercial según licencia de Fish Audio.",
+      note: "Máxima calidad pero pesado: los autores indican al menos 24 GB de VRAM; en una T4 de 14,5 GiB el gestor de memoria lo bloqueará (usa una L4 o A100). Exige transcripción exacta de la muestra. La primera ejecución descarga ~11 GB. Sin muestra, usa un timbre libre. Uso no comercial según licencia de Fish Audio.",
+      transcript_required: true, reference_required: false, endpoint: "/api/tts/fish", fish: true,
     },
   };
 
@@ -2411,7 +2418,7 @@
       msg += " · duración desconocida (el servidor validará 3–15 s)";
     }
     const engine = CLONE_ENGINES[$("clone-engine-select")?.value] || {};
-    if (engine.name === "Fish S2-Pro") msg += " · Fish exige su transcripción exacta en el Paso 3";
+    if (engine.transcript_required) msg += " · este motor exige su transcripción exacta en el Paso 3";
     info.hidden = false;
     info.className = warn ? "vid-steps-note warn" : "vid-steps-note";
     info.textContent = msg;
@@ -4275,7 +4282,8 @@
     });
     $("btn-clone-voice").addEventListener("click", async () => {
       const engineId = $("clone-engine-select") ? $("clone-engine-select").value : "qwen3-tts-0.6b-base";
-      const isFish = engineId === "fish-s2-pro-experimental";
+      const engine = CLONE_ENGINES[engineId] || {};
+      const isFish = engine.fish === true;
       const text = $("clone-text").value.trim();
       const reference_rel = $("clone-reference").value;
       const reference_text = $("clone-transcript").value.trim();
@@ -4287,18 +4295,23 @@
         fb.textContent = msg;
       };
       if (!text) { setFeedback("Paso 4 vacío: escribe la frase nueva que debe decir la voz.", "error"); return; }
-      if (!reference_rel && !isFish) { setFeedback("Paso 2 vacío: Qwen3-TTS necesita una muestra de 3–15 s. (Con Fish puedes dejarla vacía y usar timbre libre.)", "error"); return; }
+      if (!reference_rel && engine.reference_required) { setFeedback(`Paso 2 vacío: ${engine.name || "este motor"} necesita una muestra de 3–15 s.`, "error"); return; }
       if (reference_rel && !authorized) { setFeedback("Paso 5 sin marcar: confirma el permiso de uso de la voz.", "error"); return; }
-      if (reference_rel && isFish && !reference_text) { setFeedback("Paso 3 vacío: Fish exige la transcripción exacta de la muestra.", "error"); return; }
+      if (reference_rel && engine.transcript_required && !reference_text) { setFeedback(`Paso 3 vacío: ${engine.name || "este motor"} exige la transcripción exacta de la muestra (usa 🪄 Transcribir automáticamente).`, "error"); return; }
       if (isFish && (!$("fish-license").checked || !$("fish-install").checked)) { setFeedback("Faltan los permisos de Fish (licencia y descarga) del Paso 1.", "error"); return; }
       try {
         if (isFish) {
           const res = await api("/api/tts/fish", {method:"POST", body:JSON.stringify({text, reference_rel, reference_text, authorized:!!reference_rel, license_accepted:true, install_accepted:true})});
           setFeedback("Tarea Fish S2-Pro enviada: la preparación (~11 GB la primera vez) y la generación aparecen en el monitor de tareas.", "ok");
           watchJob(res.job);
+        } else if (engineId === "f5-tts-base-experimental") {
+          if (!confirm("F5-TTS Base es experimental: la primera ejecución descarga ~1,5 GB de pesos más vocoder y dependencias; en una T4 funciona en FP16/AMP. Puede fallar por memoria o compatibilidad. ¿Continuar?")) return;
+          const res = await api("/api/tts/clone", {method:"POST", body:JSON.stringify({engine_id:engineId, reference_rel, text, reference_text, authorized:true})});
+          setFeedback("Tarea F5-TTS enviada; sigue la preparación y generación en el monitor de tareas.", "ok");
+          watchJob(res.job);
         } else {
-          if (!confirm("Qwen3-TTS es experimental y sin prueba en L4. La primera ejecución puede descargar ~2,5 GB más dependencias; podría rechazarse por memoria. ¿Continuar?")) return;
-          const res = await api("/api/tts/clone", {method:"POST", body:JSON.stringify({reference_rel, text, reference_text, authorized:true})});
+          if (!confirm("Qwen3-TTS es experimental. La primera ejecución puede descargar ~2,5 GB más dependencias; en una T4 se usa FP16 (experimental). Podría rechazarse por memoria. ¿Continuar?")) return;
+          const res = await api("/api/tts/clone", {method:"POST", body:JSON.stringify({engine_id:engineId, reference_rel, text, reference_text, authorized:true})});
           setFeedback("Tarea Qwen3-TTS enviada; sigue el progreso en el panel de tareas.", "ok");
           watchJob(res.job);
         }

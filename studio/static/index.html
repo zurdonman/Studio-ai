@@ -1051,8 +1051,9 @@
 
               <label class="field-label">Paso 1 · Motor de clonación</label>
               <select id="clone-engine-select">
-                <option value="qwen3-tts-0.6b-base">Qwen3-TTS 0.6B · ligero (~2,5 GB) · transcripción opcional</option>
-                <option value="fish-s2-pro-experimental">Fish S2-Pro · máxima calidad (~11 GB · pide 24 GB VRAM) · transcripción obligatoria</option>
+                <option value="qwen3-tts-0.6b-base">Qwen3-TTS 0.6B · ligero (~2,5 GB · cabe en T4 en FP16) · transcripción opcional</option>
+                <option value="f5-tts-base-experimental">F5-TTS Base · ligero (~1,5 GB · cabe en T4) · transcripción obligatoria</option>
+                <option value="fish-s2-pro-experimental">Fish S2-Pro · máxima calidad (~11 GB · pide 24 GB VRAM · L4/A100)</option>
               </select>
               <p class="muted" id="clone-engine-note"></p>
 

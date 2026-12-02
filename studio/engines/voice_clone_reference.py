@@ -19,7 +19,7 @@ MAX_REFERENCE_BYTES = 50 * 1024 * 1024
 MIN_REFERENCE_SECONDS = 3.0
 MAX_REFERENCE_SECONDS = 15.0
 MAX_REFERENCE_TEXT_CHARS = 2000
-CLONE_ENGINES = frozenset({"qwen3-tts-0.6b-base", "fish-speech-1.5"})
+CLONE_ENGINES = frozenset({"qwen3-tts-0.6b-base", "fish-speech-1.5", "f5-tts-base-experimental"})
 
 
 def validate_clone_request(engine_id: str, text: str, reference_text: Optional[str]) -> str:
@@ -33,6 +33,8 @@ def validate_clone_request(engine_id: str, text: str, reference_text: Optional[s
         raise ValueError("La transcripción de la muestra es demasiado larga.")
     if engine_id == "fish-speech-1.5" and not transcript:
         raise ValueError("Fish Speech necesita la transcripción exacta de la muestra de voz.")
+    if engine_id == "f5-tts-base-experimental" and not transcript:
+        raise ValueError("F5-TTS necesita la transcripción exacta de la muestra (puedes generarla con 🪄 Transcribir automáticamente).")
     return transcript
 
 

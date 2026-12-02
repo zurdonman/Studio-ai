@@ -80,14 +80,14 @@ def _prepare(job: Any) -> Path:
 
 
 class QwenSession:
-    def __init__(self, py: Path, job: Any):
+    def __init__(self, py: Path, job: Any, precision: str = 'bfloat16'):
         TEMP_DIR.mkdir(parents=True, exist_ok=True)
         self.temp=tempfile.TemporaryDirectory(prefix='qwen-clone-',dir=TEMP_DIR)
         self.directory=Path(self.temp.name)
         self.log=tempfile.TemporaryFile()
         self.proc=None
         try:
-            self.proc=subprocess.Popen([str(py),str(Path(__file__).with_name('qwen_clone_worker.py')),str(ROOT/'source'),str(WEIGHTS),str(self.directory)],
+            self.proc=subprocess.Popen([str(py),str(Path(__file__).with_name('qwen_clone_worker.py')),str(ROOT/'source'),str(WEIGHTS),str(self.directory),precision],
                 stdin=subprocess.PIPE,stdout=self.log,stderr=subprocess.STDOUT,text=True,start_new_session=True,env=common._runtime_env())
             self._wait(self.directory/'ready.json',job,900,'Cargando modelo Qwen3-TTS')
         except BaseException:
@@ -130,9 +130,12 @@ def synthesize(*, text: str, reference_path: Path, reference_text: str | None, j
     transcript=validate_clone_request(ENGINE,text,reference_text)
     text=text.strip()
     if len(text)>500: raise ValueError('Para este experimento usa hasta 500 caracteres por frase.')
-    gpu=query_gpu_info()
-    if not gpu.get('has_gpu') or not gpu.get('bf16_supported'):
-        raise RuntimeError('QWEN_GPU_UNSUPPORTED: se necesita GPU CUDA compatible con BF16')
+    from studio.engines.clone_precision import pick_precision, precision_warning
+    precision=pick_precision(query_gpu_info())
+    if precision is None:
+        raise RuntimeError('QWEN_GPU_UNSUPPORTED: se necesita GPU CUDA (BF16 o FP16; la T4 vale en FP16)')
+    warning=precision_warning('Qwen3-TTS',precision)
+    if warning: job.log(warning, level='warning', step='Precisión FP16')
     with prepared_reference_audio(reference_path) as reference:
         slot=memory_manager.get_slot('tts')
         session=slot.get('handle') if slot and slot.get('model_id')==ENGINE else None
@@ -147,7 +150,7 @@ def synthesize(*, text: str, reference_path: Path, reference_text: str | None, j
             py=_prepare(job)
             checkpoint_current_operation(job=job,force=True)
             memory_manager.ensure_capacity(ram_gb=8,vram_gb=5,stage='Qwen3-TTS: margen antes de cargar pesos',job=job)
-            session=QwenSession(py,job)
+            session=QwenSession(py,job,precision)
             try:
                 memory_manager.register_loaded('tts',ENGINE,'Qwen3-TTS 0.6B · clonación experimental',session)
             except BaseException:
