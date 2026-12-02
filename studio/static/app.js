@@ -551,6 +551,13 @@
         $("community-film-feedback").textContent = "Resultado guardado en la biblioteca de Vídeo.";
       }
       toast(res.duration_warning || "Clip de vídeo MP4 listo.", res.duration_warning ? "error" : "success");
+    } else if (job.kind === "tts" && typeof res.transcript === "string") {
+      // Resultado de transcripción automática (Whisper): rellenar el Paso 3 del clonador
+      const ta = $("clone-transcript");
+      if (ta) ta.value = res.transcript;
+      const fb = $("asr-feedback");
+      if (fb) { fb.hidden = false; fb.className = "vid-steps-note ok"; fb.textContent = `Transcripción lista (${res.chars} caracteres). Revísala: debe ser exacta para Fish.`; }
+      toast("Transcripción lista y puesta en el Paso 3.", "success");
     } else if (job.kind === "tts" && res.media_url) {
       if (["qwen3-tts-0.6b-base", "fish-s2-pro-experimental"].includes(res.model_id)) {
         state.lastCloneResult = res;
@@ -4240,6 +4247,26 @@
       $("clone-engine-select").dispatchEvent(new Event("change"));
     }
     if ($("clone-reference")) $("clone-reference").addEventListener("change", updateCloneSampleInfo);
+    // Transcripción automática de la muestra (Whisper small en CPU)
+    if ($("btn-auto-transcribe")) {
+      $("btn-auto-transcribe").addEventListener("click", async () => {
+        const rel = $("clone-reference") ? $("clone-reference").value : "";
+        const setFb = (msg, kind) => {
+          const fb = $("asr-feedback");
+          if (!fb) return;
+          fb.hidden = false;
+          fb.className = kind === "error" ? "vid-steps-note warn" : kind === "ok" ? "vid-steps-note ok" : "vid-steps-note";
+          fb.textContent = msg;
+        };
+        if (!rel) { setFb("Paso 2 vacío: elige o sube la muestra de voz antes de transcribir.", "error"); return; }
+        if (!confirm("Whisper small (~480 MB) se descarga la primera vez y transcribe en CPU (aprox. 1 minuto; no ocupa VRAM). El resultado rellenará el Paso 3 para que lo revises. ¿Continuar?")) return;
+        try {
+          const res = await api("/api/tts/transcribe", {method:"POST", body:JSON.stringify({audio_rel:rel, language:($("asr-language") && $("asr-language").value) || "es"})});
+          setFb("Transcripción enviada: sigue el progreso en el monitor de tareas. Al terminar se rellena el Paso 3.", "ok");
+          watchJob(res.job);
+        } catch (e) { setFb(`Error al transcribir: ${e.message}`, "error"); toast(e.message, "error"); }
+      });
+    }
     $("clone-upload").addEventListener("change", async ev => {
       const file = ev.target.files[0]; if (!file) return;
       try { const asset = await uploadFile(file); $("clone-reference").value = asset.rel_path; toast(`Muestra subida: ${asset.filename}`, "success"); }

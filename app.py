@@ -1399,6 +1399,24 @@ class FishS2Req(BaseModel):
     install_accepted: bool = False
 
 
+class TranscribeReq(BaseModel):
+    audio_rel: str = Field(min_length=1, max_length=1024)
+    language: Literal["es", "auto"] = "es"
+
+
+@app.post("/api/tts/transcribe")
+def api_transcribe_sample(req: TranscribeReq) -> Dict[str, Any]:
+    """Transcribe localmente (Whisper small en CPU) la muestra del clonador de voz."""
+    from studio.engines.whisper_asr import transcribe_sample
+
+    audio = _resolve_media_rel(req.audio_rel)
+    if not audio:
+        raise HTTPException(status_code=400, detail="Selecciona primero la muestra de voz a transcribir.")
+    job = job_manager.submit(kind="tts", title=f"Transcripción Whisper ({audio.name})",
+        fn=lambda j: transcribe_sample(audio_path=audio, job=j, language=req.language))
+    return {"ok": True, "job": job.to_dict()}
+
+
 @app.post("/api/tts/fish")
 def api_fish_s2(req: FishS2Req) -> Dict[str, Any]:
     from studio.engines.fish_s2 import synthesize

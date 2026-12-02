@@ -1067,7 +1067,15 @@
               </div>
 
               <label class="field-label">Paso 3 · Transcripción exacta de la muestra <span id="clone-transcript-hint" class="muted"></span></label>
-              <textarea id="clone-transcript" rows="2" maxlength="2000" placeholder="Escribe exactamente lo que se oye en la muestra."></textarea>
+              <textarea id="clone-transcript" rows="2" maxlength="2000" placeholder="Escribe exactamente lo que se oye en la muestra, o deja que Whisper la transcriba por ti."></textarea>
+              <div class="row-gap">
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-auto-transcribe">🪄 Transcribir automáticamente (Whisper en CPU)</button>
+                <select id="asr-language" title="Idioma de la muestra">
+                  <option value="es">Muestra en español</option>
+                  <option value="auto">Auto-detectar idioma</option>
+                </select>
+              </div>
+              <div class="vid-steps-note" id="asr-feedback" role="status" hidden></div>
 
               <label class="field-label">Paso 4 · Frase nueva en español (hasta 500 caracteres)</label>
               <textarea id="clone-text" rows="3" maxlength="500" placeholder="Escribe la frase nueva que debe decir la voz clonada."></textarea>

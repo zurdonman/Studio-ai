@@ -129,3 +129,18 @@ def test_api_accepts_segments_with_voice_mode_audio(temp_studio_env):
     # o por recursos, pero nunca con el mensaje de conflicto de modo de voz).
     if res.status_code == 400:
         assert "modo de voz" not in res.json()["detail"]
+
+
+def test_transcribe_endpoint_rejects_missing_audio(temp_studio_env):
+    client, _root = temp_studio_env
+    res = client.post("/api/tts/transcribe", json={"audio_rel": "uploads/no_existe.wav"})
+    assert res.status_code in (400, 404)
+
+
+def test_transcribe_endpoint_schema_defaults(temp_studio_env):
+    from app import TranscribeReq
+
+    req = TranscribeReq(audio_rel="uploads/muestra.wav")
+    assert req.language == "es"
+    req2 = TranscribeReq(audio_rel="uploads/muestra.wav", language="auto")
+    assert req2.language == "auto"
