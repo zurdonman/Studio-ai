@@ -266,7 +266,9 @@ def test_worldgen_setup_and_fixed_dependencies(temp_studio_env, monkeypatch, tmp
     from studio.engines import scene_setup as setup
     calls=[]
     monkeypatch.setattr(setup.shutil,'which',lambda n:'/usr/bin/python3.11')
-    monkeypatch.setattr(setup.common,'_command',lambda args, job, **kw: calls.append(args))
+    # pip ya disponible en el venv: no debe intentarse ningún bootstrap de red
+    monkeypatch.setattr(setup,'_pip_works',lambda py, env: True)
+    monkeypatch.setattr(setup.common,'_command',lambda args, job, **kw: calls.append([str(a) for a in args]))
     root=tmp_path/'worldgen'; root.mkdir(parents=True)
     repo=root/'source'; repo.mkdir()
     setup._install_env(Job(),'worldgen',root,repo)
@@ -274,7 +276,98 @@ def test_worldgen_setup_and_fixed_dependencies(temp_studio_env, monkeypatch, tmp
     assert 'torch==2.7.1' in rendered and 'xformers==0.0.31.post1' in rendered
     assert 'DA-2.git@d659838585f2bc9967c7e9367af573795271dbbb' in rendered
     assert 'pytorch3d.git@ddfc55127fed1a74514cd24db08a7c2e62e76b08' in rendered
+    assert '--without-pip' in rendered  # venv sin ensurepip (imágenes sin python3-venv)
     assert 'worldgen' in setup.AUTOMATED
+
+
+def test_install_env_creates_venv_without_pip_and_repairs_partial(temp_studio_env, monkeypatch, tmp_path):
+    from studio.engines import scene_setup as setup
+    calls=[]
+    monkeypatch.setattr(setup.shutil,'which',lambda n:'/usr/bin/python3.11')
+    monkeypatch.setattr(setup,'_pip_works',lambda py, env: True)
+    monkeypatch.setattr(setup.common,'_command',lambda args, job, **kw: calls.append([str(a) for a in args]))
+    root=tmp_path/'triposr'; root.mkdir(parents=True)
+    repo=root/'source'; repo.mkdir()
+    # Restos PROPIOS de un intento anterior fallido (sin pyvenv.cfg ni python):
+    # deben limpiarse y recrearse, no bloquear con 3D_SETUP_CONFLICT.
+    (root/'venv').mkdir(); (root/'venv'/'bin').mkdir(); (root/'venv'/'junk').write_text('x')
+    (repo/'requirements.txt').write_text('numpy\n')  # la receta triposr lo reescribe
+    setup._install_env(Job(),'triposr',root,repo)
+    rendered=' '.join(' '.join(x) for x in calls)
+    assert '--without-pip' in rendered
+
+
+def test_install_env_never_touches_foreign_venv(temp_studio_env, monkeypatch, tmp_path):
+    from studio.engines import scene_setup as setup
+    monkeypatch.setattr(setup.common,'_command',lambda args, job, **kw: None)
+    root=tmp_path/'engine'; root.mkdir(parents=True)
+    venv=root/'venv'; (venv/'bin').mkdir(parents=True); (venv/'bin'/'python').write_text('foreign')
+    with pytest.raises(RuntimeError, match='3D_SETUP_CONFLICT'):
+        setup._install_env(Job(),'triposr',root,root/'source')
+
+
+def test_provision_python_clear_error_when_download_fails(temp_studio_env, monkeypatch, tmp_path):
+    from studio.engines import scene_setup as setup
+    monkeypatch.setattr(setup,'PY_MANAGED_ROOT',tmp_path/'py')
+    def boom(job, url, dest, timeout=900):
+        raise RuntimeError('sin red')
+    monkeypatch.setattr(setup,'_download_file',boom)
+    with pytest.raises(RuntimeError, match='3D_PYTHON_REQUIRED'):
+        setup._provision_python(Job(),'3.10')
+
+
+def test_provision_python_validates_and_returns_binary(temp_studio_env, monkeypatch, tmp_path):
+    import io
+    import tarfile as tf_module
+    from pathlib import Path
+
+    from studio.engines import scene_setup as setup
+    monkeypatch.setattr(setup,'PY_MANAGED_ROOT',tmp_path/'py')
+    def fake_download(job, url, dest, timeout=900):
+        assert 'python-build-standalone' in url
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        # Tarball falso con el binario esperado dentro de python/bin/
+        buffer = io.BytesIO()
+        with tf_module.open(fileobj=buffer, mode='w:gz') as archive:
+            info = tf_module.TarInfo('python/bin/python3.10')
+            payload=b'#!/bin/sh\necho "Python 3.10.14"\n'
+            info.size=len(payload)
+            archive.addfile(info, io.BytesIO(payload))
+        dest.write_bytes(buffer.getvalue())
+        return dest
+    monkeypatch.setattr(setup,'_download_file',fake_download)
+    def fake_ok(exe, version):
+        return version == '3.10'
+    monkeypatch.setattr(setup,'_python_version_ok',fake_ok)
+    exe=setup._provision_python(Job(),'3.10')
+    assert str(exe).endswith('python3.10')
+
+
+def test_install_env_bootstraps_pip_when_missing(temp_studio_env, monkeypatch, tmp_path):
+    from studio.engines import scene_setup as setup
+    calls=[]
+    monkeypatch.setattr(setup.shutil,'which',lambda n:'/usr/bin/python3.11')
+    # Simula pip roto en el venv: solo «funciona» tras ejecutarse get-pip.py
+    seen={'bootstrap': False}
+    monkeypatch.setattr(setup,'_pip_works',lambda py, env: seen['bootstrap'])
+    monkeypatch.setattr(setup,'_get_pip_script',lambda job: tmp_path/'get-pip.py')
+    def record(args, job, **kw):
+        calls.append([str(a) for a in args])
+        if any('get-pip' in str(a) for a in args): seen['bootstrap']=True
+    monkeypatch.setattr(setup.common,'_command',record)
+    root=tmp_path/'engine2'; root.mkdir(parents=True)
+    repo=root/'source'; repo.mkdir()
+    # venv existente CON pyvenv.cfg pero SIN pip (ensurepip falló en Colab):
+    # debe repararse con bootstrap, no recrearse ni fallar.
+    venv=root/'venv'; (venv/'bin').mkdir(parents=True)
+    (venv/'pyvenv.cfg').write_text('home = /usr\n')
+    (venv/'bin'/'python').write_text('fake')
+    (repo/'requirements.txt').write_text('numpy\n')
+    setup._install_env(Job(),'triposr',root,repo)
+    rendered=' '.join(' '.join(x) for x in calls)
+    assert '--without-pip' not in rendered  # el venv ya existía: no se recrea
+    assert 'get-pip.py' in rendered
+
 
 
 def test_trellis2_official_preparation_requires_complete_files(setup, monkeypatch):

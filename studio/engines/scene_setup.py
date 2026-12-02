@@ -183,16 +183,146 @@ def _pip(job, py, repo, *args, stage='Instalando dependencias 3D', timeout=5400)
     common._command([str(py),'-m','pip','install','--disable-pip-version-check',*args],job,stage=stage,timeout=timeout,cwd=str(repo),env=env)
 
 
+# ---- Python versionado para motores que exigen una versión concreta ----
+# Colab moderno trae python 3.13: los motores 3D fijados a 3.10/3.11 se rompían
+# con «3D_PYTHON_REQUIRED». Si falta, se descarga un CPython independiente
+# (python-build-standalone, binarios oficiales de astral-sh) una sola vez.
+PY_MANAGED_ROOT = DATA_ROOT / 'runtimes' / 'python-standalone'
+PY_STANDALONE_CANDIDATES = {
+ '3.10': [('20240415', 'cpython-3.10.14+20240415-x86_64-unknown-linux-gnu-install_only.tar.gz'),
+          ('20240107', 'cpython-3.10.13+20240107-x86_64-unknown-linux-gnu-install_only.tar.gz')],
+ '3.11': [('20240415', 'cpython-3.11.9+20240415-x86_64-unknown-linux-gnu-install_only.tar.gz')],
+}
+
+
+def _python_version_ok(exe, version) -> bool:
+    import subprocess
+    try:
+        result = subprocess.run([str(exe), '--version'], capture_output=True, text=True, timeout=60)
+        return result.returncode == 0 and f'Python {version}' in (result.stdout or result.stderr or '')
+    except Exception:
+        return False
+
+
+def _download_file(job, url: str, dest: Path, timeout: int = 900) -> Path:
+    import requests
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_suffix(dest.suffix + '.part')
+    with requests.get(url, stream=True, timeout=(30, timeout), allow_redirects=True) as response:
+        response.raise_for_status()
+        with tmp.open('wb') as fh:
+            for chunk in response.iter_content(chunk_size=1 << 20):
+                if chunk:
+                    fh.write(chunk)
+    tmp.replace(dest)
+    return dest
+
+
+def _provision_python(job, version) -> Path:
+    """Descarga y extrae un CPython {version} independiente; devuelve su binario."""
+    import platform
+    import tarfile
+    candidates = PY_STANDALONE_CANDIDATES.get(version)
+    if not candidates or platform.machine().lower() not in ('x86_64', 'amd64'):
+        raise RuntimeError(f'3D_PYTHON_REQUIRED: este motor requiere python{version} y no hay instalador automático para esta plataforma; instálalo manualmente.')
+    base = PY_MANAGED_ROOT / version
+    base.mkdir(parents=True, exist_ok=True)
+    for tag, filename in candidates:
+        dest = base / filename
+        try:
+            if not dest.is_file() or dest.stat().st_size < 10 * 1024**2:
+                job.log(f'Descargando CPython {version} independiente ({tag}, ~30 MB)...',
+                        step='Instalando Python para los motores 3D')
+                _download_file(job, f'https://github.com/astral-sh/python-build-standalone/releases/download/{tag}/{filename}', dest)
+            extract = base / 'extract'
+            exe = extract / 'python' / 'bin' / ('python' + version)
+            if not exe.is_file():
+                with tarfile.open(dest, 'r:gz') as archive:
+                    try:
+                        archive.extractall(extract, filter='data')
+                    except TypeError:  # Python < 3.12: sin parámetro filter
+                        archive.extractall(extract)
+            if not _python_version_ok(exe, version):
+                raise RuntimeError('el binario descargado no responde con la versión esperada')
+            job.log(f'CPython {version} independiente listo.', level='success', step='Python para 3D instalado')
+            return exe
+        except Exception as exc:
+            job.log(f'No se pudo usar el binario {filename}: {exc}', level='warning')
+            dest.unlink(missing_ok=True)
+    raise RuntimeError(
+        f'3D_PYTHON_REQUIRED: se necesita python{version} y falló la instalación automática '
+        '(sin acceso a github.com o plataforma sin binario). Instálalo manualmente — '
+        f'p. ej. `sudo apt-get install python{version} python{version}-venv` vía PPA deadsnakes — y reintenta.'
+    )
+
+
+def _python_executable(job, version):
+    if not version:
+        return sys.executable
+    exe = shutil.which('python' + version)
+    if exe:
+        return exe
+    managed = PY_MANAGED_ROOT / version / 'extract' / 'python' / 'bin' / ('python' + version)
+    if managed.is_file() and _python_version_ok(managed, version):
+        return managed
+    return _provision_python(job, version)
+
+
+def _get_pip_script(job) -> Path:
+    """get-pip.py en caché local; lo usan los entornos creados sin ensurepip."""
+    import requests
+    dest = DATA_ROOT / 'temp' / 'get-pip.py'
+    if not dest.is_file() or dest.stat().st_size < 100 * 1024:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        _download_file(job, 'https://bootstrap.pypa.io/get-pip.py', dest, timeout=120)
+    return dest
+
+
+def _pip_works(py, env) -> bool:
+    import subprocess
+    try:
+        result = subprocess.run([str(py), '-m', 'pip', '--version'], capture_output=True, text=True, timeout=60, env=env)
+        return result.returncode == 0
+    except Exception:
+        return False
+
+
+def _bootstrap_pip(job, py, base_exe, env) -> None:
+    if _pip_works(py, env):
+        return
+    # 1) Reutilizar el pip del Python base (pip >= 22.3 admite --python).
+    try:
+        common._command([str(base_exe), '-m', 'pip', '--python', str(py), 'install', '--ignore-installed', 'pip'],
+                        job, stage='Instalando pip en el entorno aislado (desde el Python base)', timeout=600, env=env)
+        if _pip_works(py, env):
+            return
+    except Exception as exc:
+        job.log(f'Bootstrap de pip desde el Python base falló ({exc}); se intenta get-pip.py.', level='warning')
+    # 2) get-pip.py oficial de PyPA.
+    script = _get_pip_script(job)
+    common._command([str(py), str(script)], job, stage='Instalando pip en el entorno aislado (get-pip.py)', timeout=600, env=env)
+    if not _pip_works(py, env):
+        raise RuntimeError('3D_PIP_BOOTSTRAP_FAILED: no se pudo instalar pip en el entorno aislado; revisa el registro de la tarea.')
+
+
 def _install_env(job, key, root, repo):
     venv = root/'venv'; py = venv/'bin/python'
-    if venv.is_symlink() or (venv.exists() and not (venv/'pyvenv.cfg').is_file()):
-        raise RuntimeError('3D_SETUP_CONFLICT: entorno existente no gestionado; no se borra')
     env = common._setup_env()
+    if venv.is_symlink():
+        raise RuntimeError('3D_SETUP_CONFLICT: enlace de entorno no permitido; no se modifica')
+    if venv.exists() and not (venv/'pyvenv.cfg').is_file():
+        if (venv/'bin'/'python').exists():
+            raise RuntimeError('3D_SETUP_CONFLICT: entorno existente no gestionado; no se borra')
+        shutil.rmtree(venv)  # restos de una instalación propia fallida
+    executable = None
     if not py.exists():
         version = '3.13' if key == 'sharp' else '3.11' if key in ('mirror2', 'worldgen', 'world2') else '3.10' if key in ('mirror', 'trellis2', 'hunyuan21', 'world1', 'diffsplat') else None
-        executable = shutil.which('python'+version) if version else sys.executable
-        if not executable: raise RuntimeError(f'3D_PYTHON_REQUIRED: este motor requiere python{version}; instálalo antes de preparar el motor.')
-        common._command([executable,'-m','venv',str(venv)],job,stage='Creando entorno Python aislado',timeout=300,env=env)
+        executable = _python_executable(job, version)
+        common._command([str(executable),'-m','venv','--without-pip',str(venv)],job,stage='Creando entorno Python aislado',timeout=300,env=env)
+    # «python -m venv» puede fallar al final (falta python3-venv/ensurepip en la
+    # imagen, p. ej. Colab con 3.13) dejando el venv sin pip: se repara aquí
+    # antes de tocar dependencias.
+    _bootstrap_pip(job, py, executable or sys.executable, env)
     _pip(job,py,repo,'--upgrade','pip==24.0' if key == 'world1' else 'pip','wheel','setuptools==69.5.1','ninja','packaging', stage='Preparando herramientas de compilación')
     if key in ONNX_FILES:
         _pip(job,py,repo,'onnxruntime-gpu[cuda,cudnn]==1.22.0','numpy<2','Pillow','scikit-image','trimesh',stage='Instalando runtime ONNX CUDA')
@@ -383,6 +513,7 @@ def prepare(engine, variant, texture, job):
             _clone(job,repo,*REPOS[key],recursive=key in ('trellisgguf', 'world2'))
             if key == 'trellisgguf':
                 common._command(['cmake','-S',str(repo),'-B',str(repo/'build'),'-DGGML_CUDA=ON'],job,stage='Configurando trellis.cpp CUDA',timeout=1200)
+                job.log('Compilando trellis.cpp para CUDA (2 hilos): es NORMAL tardar 15–40 minutos en Colab; el progreso se queda en 1 % mientras compila. No es un cuelgue; cancela solo si de verdad quieres abortar.', level='warning', step='Compilación larga anunciada')
                 common._command(['cmake','--build',str(repo/'build'),'--target','trellis-cli','--parallel','2'],job,stage='Compilando trellis.cpp CUDA',timeout=7200)
                 if not (repo/'build/trellis-cli').is_file(): raise RuntimeError('3D_SETUP_FAILED: falta trellis-cli')
             else:
