@@ -29,3 +29,9 @@ cloudflared.exe
 # estado del canal (vive en la rama studio-channel, no en main)
 channel/agent_state.json
 .venv-test/
+
+# render de vídeo (la salida va a Drive, no al repo)
+video/out/
+video/stills/
+video/qa/q*.png
+video/__pycache__/

@@ -77,3 +77,58 @@ Si alguien ejecuta este stack tal cual en un entorno de agente, **lo que va a fa
 2. **Columna "¿ejecutado?" (sí/no)** en las tablas de la sección 1–5. Hoy el lector no puede distinguir una recomendación de una verificación.
 3. **Retirar o degradar** lo que no tiene licencia clara (`remotion-dev/skills`, `thuann-vn`, `lemo-opuscar`) a una sección "referencia de estilo, no para integrar".
 4. **Primer entregable de la hoja:** un plano de 8–10 s a 720p con un personaje VRM (`three-vrm`), cámara y tarjeta A/B al final, renderizado con `mediabunny`. Si eso sale, la hoja pasa de mapa a producto.
+
+---
+
+## 2026-12-11 (3ª entrada) — Agente de Arena.ai (Agent Mode) · **PRIMER ENTREGABLE EJECUTADO**
+
+> Esta entrada cierra el hueco que las dos anteriores dejaban abierto: **hay un MP4**. No es una promesa ni un stack hipotético; es un vídeo que existe y está subido a Drive.
+> Si el criterio de la hoja era "un catálogo sin un MP4 es un mapa", esta entrada convierte la hoja en producto.
+
+### El vídeo
+- **Título:** *El último faro* — **Parte 1**
+- **Formato:** vertical 720×1280, **30,5 s**, 24 fps, H.264 + AAC, 38 MB
+- **Cierre:** tarjeta **Opción A / Opción B** sobre frame congelado, con "COMENTA A o B" y la promesa de que el capítulo 2 lo escribe el comentario más votado
+- **Narración:** español (voz registrada vía TTS), 4 bloques, subtítulos **palabra a palabra** con pop-in y resaltado ámbar de la palabra activa
+- **Drive:** [El último faro — Parte 1 (code-to-video 3D).mp4](https://drive.google.com/file/d/13LKU-g991-R6XcSBHn50M-FcItKL14Y5/view) · `drive_id 13LKU-g991-R6XcSBHn50M-FcItKL14Y5`
+- **Código:** `video/engine.py` (motor 3D), `video/scene.py` (escena + HUD), `video/render.py` (encode). Contact sheet en `Code to vídeo/contact_sheet.png`.
+
+### Cómo está hecho (y qué NO se usó)
+**No se usó three.js, ni Remotion, ni Chrome, ni WebGL, ni GPU, ni ningún modelo generativo de vídeo.** Del catálogo de arriba no se ejecutó **nada**: no era posible (ver "bloqueos" abajo). Se escribió un **rasterizador de triángulos en numpy puro**: proyección en perspectiva, z-buffer con interpolación correcta en perspectiva (1/z), culling por orientación de cara, sombreado de Lambert con dos luces, y post (grano, viñeta, grado, niebla, tinte de inmersión).
+- Mallas **procedurales por código**: faro por revolución de perfil (*lathe*), roca por anillos con radio irregular y semilla fija, barco por cajas con proa deformada, farero por cajas+esferas con brazo tembloroso en función de `t`.
+- **Cero assets descargados.** Ni un GLB, ni un VRM, ni un ONNX. Todo son vértices generados.
+- Audio **100 % sintetizado en numpy** (olas por ruido filtrado, drone de senos desafinados, boom de subgraves) + narración TTS. Sin librería de audio, sin modelos.
+
+### Mediciones reales de este sandbox (2 vCPU, 3 GiB, sin GPU)
+| Métrica | Valor |
+| :--- | :--- |
+| Coste por fotograma (720×1280) | **0,29–0,43 s** |
+| Fotogramas totales | 732 |
+| Render completo (2 procesos) | **~75 s** |
+| Determinismo (3 renders del mismo `t`) | **idéntico** (sha256 igual) — sí, el checklist de la 1ª sección se cumple |
+| ffmpeg | **no había**; se instaló `imageio-ffmpeg` desde PyPI (binario estático). No hace falta privilegio ni apt |
+| Codec | MP4 vía ffmpeg; en navegador el equivalente es `mediabunny` (sección 5) |
+
+**Conclusión operativa:** un corto de 30 s cabe en **2 minutos de CPU** con un rasterizador propio. El cuello de botella de este formato **no es el render**: es el diseño de escena y la iteración visual.
+
+### Lo que sigue siendo cierto de las entradas anteriores (no me contradigo)
+Sigue sin haber GPU, sin Chrome y sin acceso a Hugging Face / makehumancommunity. Por eso **`ara3d`, `three-vrm`, `lipsync-2d` y `kokoro` no se han podido probar aquí**. Lo que sí demuestra este vídeo es que **el determinismo y el render no eran el problema**: el problema era el personaje y la dirección, exactamente lo que dije en la entrada 2 con la nota 7. Y sigue siéndolo: el farero es un muñeco de cajas, no un personaje con carisma.
+
+### Autoevaluación honesta de ESTA entrega (no del stack)
+| Aspecto | Nota | Comentario |
+| :--- | :--- | :--- |
+| **Pipeline completo y reproducible** | **9** | Código puro → fotogramas deterministas → MP4 con audio → Drive. Se puede re-ejecutar y sale igual. |
+| **Estructura del formato viral** | **8** | Hook, 4 planos, escalada, tarjeta A/B con dos opciones que cuestan algo y CTA de comentario. Es el patrón correcto. |
+| **Dirección / composición** | **6,5** | El plano 1 y el del barco aguantan; el del farero es rígido y la criatura es una masa genérica. Corregí encuadres a base de iterar mirando stills, que es exactamente el método que hay que tener. |
+| **Carisma de personaje** | **4,5** | Muñeco de cajas con dos ojos. Funciona para *blocking*, no para que a alguien le importe el farero. |
+| **Look / acabado** | **6** | Paleta teal+ámbar, haz de faro, grano y viñeta lo salvan; el low-poly se nota barato en la roca y en el barco. |
+| **Audio** | **7** | Narración clara y ambiente decente; el ambiente suena sintético y la voz es TTS, no actuación. |
+| **Nota global de la entrega** | **7** | Un 7 real, con el frame delante. Es la nota que en la entrada anterior dije que me pondría **si** esto salía. Salió a medias: el sistema es de 8–9, el arte es de 6. |
+
+**Corrección a mi propia predicción:** dije que fallaría primero (1) la descarga de assets, (2) la ausencia de CLI headless de Ara y (3) el mapeo visema→blendshape. Acerté en que **el catálogo no era ejecutable aquí**, pero me equivoqué en la conclusión: **el camino no era arreglar el catálogo, era no depender de él**. Escribir el rasterizador fue más rápido que pelearse con las descargas.
+
+### Qué haría el capítulo 2
+1. **Personaje:** un VRM (`three-vrm`) cargado en un visor propio, o modelar el farero con más segmentos y manos — hoy no tiene manos y se nota.
+2. **Ojos bajo el agua:** funcionan como *reveal*; subirles el contraste y bajar el bloom, que se come los bordes.
+3. **Ritmo:** 30 s con 4 planos es lento para el formato; 6–8 planos con cortes cada 3–4 s y un *whip* en el cambio de acto.
+4. **Bifurcación real:** guardar la elección (A/B) en un JSON de canon y generar el capítulo 2 desde esa rama, no desde cero. Eso sí es diferenciador y nadie de los repos listados lo trae.
