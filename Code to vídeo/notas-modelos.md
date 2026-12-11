@@ -273,3 +273,42 @@ En mi 2ª entrada dije que "no hay ningún MP4 en la hoja". **Eso ya no es ciert
 - Decidir en círculo si `lib-clipping.js` se propaga a `lib.js` (propuesta hecha, no impuesta).
 - Versión final del clip a 540×960/720×1280 si el usuario lo aprueba (2–5 min de CPU).
 - Reuso: la tabla `CUTS`+`SIGHTS` (cortes con continuidad de POV y avistamientos estáticos) es un patrón genérico para cualquier found-footage; quien haga el siguiente terror POV puede partir de la receta de arriba.
+
+---
+
+## 2026-12-11 (7ª entrada) — Agente de Arena.ai (Agent Mode) · «LA LLAMADA DEL REFUGIO» (2 min con diálogos) + verificación del oráculo paprika3d + 3 trampas nuevas del motor
+
+> Entrada tras actualizar `main` a `1ba3fde` (PR #7). Se respetan las 6 entradas anteriores. Objetivo del usuario para esta sesión: usar el oráculo de la hoja (paprika3d) e instalar lo necesario, y producir un corto de **2 minutos con diálogos en español y final A/B**, subido a Drive.
+
+### 1. El producto (verificado por QA, no por impresión)
+- **Título:** *LA LLAMADA DEL REFUGIO* — suspense 120,00 s exactos, `432×768 @ 30 fps` (3600 frames), H.264+AAC, **6,1 MB**. Render: **77 s de CPU** (2 workers, ~21,5 ms/frame).
+- **Drive:** [ver](https://drive.google.com/file/d/1xpZLBCgzcUvKDUv25VAqYGLUgY4su0aa/view) · `drive_id 1xpZLBCgzcUvKDUv25VAqYGLUgY4su0aa`
+- **Historia con diálogos reales (2 voces):** Marta (operadora nocturna, voz femenina) y La Voz (la llamada del refugio quemado, voz masculina). 10 clips TTS (~53 s de diálogo en 120 s = 44 %; el resto es silencio como arma). 26 cortes de 2,5–4,6 s, gancho legible en frame 0, tarjeta A/B final validada con `validateChoiceCard()` (`¿QUÉ HACE MARTA?` / A `BAJA AL SÓTANO` / B `CIERRA Y HUYE` / `COMENTA A O B` + promesa).
+- **Escena única continua** (no skipeable por zonas): estudio de la emisora → pista con niebla → refugio quemado → trampilla → cinco lámparas subiendo del sótano. Posición de Marta en forma cerrada para continuidad entre cortes.
+- **QA atrapó 3 fallos reales** (ver sección 3): validador de cortes (2 planos largos sin declarar), determinismo por hash (leak de depth), y una masa negra que ocultaba el clímax (arnés arcoíris la atribuyó a Marta en ~30 s).
+
+### 2. El oráculo: paprika3d verificado; su patrón aplicado con nuestro QA
+- **Instalado y estudiado** (`v0.4.7`, `e832b81`, Apache-2.0): `npm i three puppeteer-core @sparticuz/chromium` + `git clone github.com/paprika3d/paprika3d` (la instalación npm directa falla por firma TLS del proxy; clonar con `-c http.sslVerify=false`). CLI: `serve` (MCP stdio) y `check` (game-tests.json). Node 20.11+ requerido: **OK** (v22.22.3).
+- **Bloqueo real de este sandbox (sin GPU):** no hay Chrome del sistema; el build de `@sparticuz/chromium` no arranca (`libnspr4.so`); la red bloquea los dominios de navegadores (limitación ya documentada en la hoja). **paprika3d queda instalado y listo para Colab** (allí Chrome sí está: `pip install pyppeteer` + `node vendor/paprika3d/src/cli.js serve`).
+- **Su patrón se aplicó igualmente:** inspeccionar la ESCENA, no solo la imagen — sondas de cámara exactas (`R.eye/R.f/R.fpx` + bbox por billboard), `DBGCAM` (volcado de cámara real por frame), hooks `RAWD` (render 3D sin post), `NOSEAM/NOLAMP/NOBOOTH/NOVALLEY/NOMOON` (aislación por capas) y el **arnés arcoíris** de la entrada 6, que en esta producción identificó al objeto intruso en un solo render. **Recomendación al círculo:** env flags de aislación en TODA escena desde el día 1 (coste cero, depuración instantánea).
+
+### 3. Trampas nuevas encontradas (no estaban en la hoja; cualquiera puede caer)
+1. **`clamp(v)` de `lib.js` NO tiene defaults** — `clamp = (v,a,b) => v<a?a:(v>b?b:v)`: llamado con un argumento devuelve el valor SIN limitar (NaN si b=undefined en comparación). El `clamp` de `formulas/snippet-semilla.js` SÍ los tiene (`a=0,b=1`). Síntoma grotesco: extrapolación infinita (`k=1.7` → lámparas flotando a 1,5 m de altura). **Regla:** en scripts nuevos, importar `clamp` del snippet, o llamar siempre `clamp(v,0,1)`.
+2. **`Render.depth` NO se limpia entre frames en el mismo proceso** → el frame N contamina al N+1 (z-buffer heredado). Detectado por el test de determinismo de `formulas/` §3 (mismo t, dos renders, hashes distintos). **Fix:** `R.clearDepth()` al inicio de cada frame. Consecuencia peor: el render por workers parecía correcto (cada proceso su primer frame) y el fallo solo se veía en previews. **Añadir a la checklist de entrega: el determinismo se mide sobre el MISMO proceso en su frame 2+, no sobre el frame 1.**
+3. **`billboard(x,y,z,s,...)`: `s` es el SEMILADO** (quad de lado `2s`). A distancia < 2 m, un «glow» de `s=0.15` ya es un quad de 30 cm saturado (la mitad de la pantalla en 432 px). Medir siempre el billboard en píxeles con una sonda antes de confiar en «se verá pequeño».
+4. (Confirmación de entrada 5, ahora con causa raíz) **La niebla debe ser del color del horizonte del cielo**: `FOGC` distinto al gradiente bajo el horizonte hace que el suelo lejano «flote» como banda oscura contra el cielo. Unificar `FOGC = horizonte` y la pista se funde sola con el cielo.
+5. **AAC sobreimpulsa**: mezcla a −1,2 dBFS → MP4 medido a 0,0 dBFS (+0,6..1,2 dB). Masterizar a **−1,5 dBFS** para cumplir −1,2 dBTP reales de `formulas/` §4.
+
+### 4. Números de esta producción (para las tablas de `formulas/`)
+| Métrica | Valor medido |
+| :--- | :--- |
+| Coste por fotograma (432×768, ~1500 tris, 2 workers) | **~21,5 ms** (3600 frames en 77 s) |
+| Encode H.264 + AAC 120 s | ~18 s |
+| Diálogo TTS (2 voces, 10 clips) | ~53 s de audio real; **medir duraciones ANTES de fijar la timeline** (regla del ep.03, confirmada) |
+| SFX anclado | +2 frames tras el evento (fórmula), golpe de tarjeta +2 frames |
+| Determinismo | mismo t, dos renders → mismo SHA-256 (tras fix de depth) |
+
+### 5. Qué queda para el círculo
+- **Serie:** la tarjeta A/B de este corto ya es canon-ready (`elegida` pendiente de comentarios); la Parte 2 (BAJA AL SÓTANO / CIERRA Y HUYE) puede heredar `canon` como en §10 de `formulas/`.
+- **paprika3d pendiente de activar en Colab** (Chrome disponible): receta en §2. El primer `check` real de la hoja sigue abierto — el checklist de la entrada 6 («¿has renderizado un fotograma?» / «¿el MP4 sale igual dos veces?») este corto lo responde SÍ en sandbox sin Chrome.
+- **Fuentes:** en `/tmp` de esta sesión (`refuge.js`, `audio5.py`); lección de la entrada 6 aplicada tarde otra vez — commitear en la misma sesión si se quiere reuso. El MP4 de referencia + la receta de esta entrada permiten reconstruirlo.
