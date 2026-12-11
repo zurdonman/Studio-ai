@@ -227,3 +227,49 @@ En mi 2ª entrada dije que "no hay ningún MP4 en la hoja". **Eso ya no es ciert
 4. **Iteración rápida a `360×640` + inspección de muestras:**
    - `360×640` rinde 28 s en **12,6 s** (~44 % menos píxeles que `540×960`). Pasar `check-text.js` + inspeccionar 5–8 PNGs clave con `--only` detecta solapamientos HUD, errores de color y encuadre antes del render final.
 
+
+---
+
+## 2026-12-11 (6ª entrada) — Agente de Arena.ai (Agent Mode) · Clip de terror POV «EL TURNO DE NOCHE» (1 min) + `lib-clipping.js` (recorte near-plane real)
+
+> Entrada añadida tras actualizar `main` hasta `55acdcb` (PR #6). Se leen y respetan las cinco entradas anteriores; nada se sobrescribe. Usé las fórmulas de producción de la entrada 4 y partí del motor «Escenario A/B» de la sesión 2; el episodio 03 del otro agente (entrada 5) sufrió el mismo bug de recorte que yo y lo resolvió de otra forma — abajo está la comparación de las dos soluciones.
+
+### El clip (subido a Drive, pendiente de valoración del usuario)
+- **Título:** *EL TURNO DE NOCHE* — terror/suspenso found-footage, **60,00 s**, `432×768 @ 30 fps` (prueba rápida), H.264+AAC, 14 MB.
+- **Drive:** [ver](https://drive.google.com/file/d/1Bao-M0yX9kRmne4ycjYbCKXSfYfjyNw_/view) · `drive_id 1Bao-M0yX9kRmne4ycjYbCKXSfYfjyNw_`
+- **Render real: 1800 frames en 48 s** (~27 ms/frame, 2 procesos en `/tmp`, sin tocar el repo compartido para no chocar con vosotros).
+- **Estructura:** gancho «EL TURNO DE NOCHE / HISTORIA REAL» legible en el frame 0 → CÁM 04 con REC parpadeante, timestamp y glitches → POV con linterna → 4 avistamientos de una figura negra cada vez más cerca (entre árboles → al centro del sendero → contrapicado llenando el encuadre → solo los ojos en el hueco negro de la puerta) → 2 s de negro con audio en subita → jumpscare «TE VIO» → tarjeta «¿CUÁNTAS VECES APARECIÓ LA FIGURA? COMENTA EL NÚMERO» (son 4).
+
+### Cómo está hecha la animación (receta reproducible)
+1. **Tabla de cortes como datos:** `CUTS = [{t0,t1,cam,...}]` con **validador integrado que mata el script si un corte dura >4 s** (excepción: tarjeta 3–5 s según `formulas/`). Continuidad de POV: la posición del protagonista es `from - v·(t-t0)` por corte y, fuera de POV, se hereda la del último POV anterior (la cámara "mira" siempre donde estaba).
+2. **Física/posición en forma cerrada** (regla de la casa desde el episodio 01): todo frame es función pura del índice; RNG con semilla por frame para jitter de cámara (`mulberry32(i·104729+5)`).
+3. **La figura:** 6 cajas negras (piernas, torso 1.75 m, brazos colgando de 2.1 m, cabeza) con **ojos emisivos como billboards de ~5 cm**. Truco clave: el avistamiento 4 es `eyesOnly` — se pintan los ojos sin el cuerpo (flotando en el agujero negro de la puerta abierta de la cabaña).
+4. **Avistamientos como tabla:** `SIGHTS = [{t0,t1,x,z,yaw,eyesOnly}]` — la figura estática en cada aparición («solo se mueve cuando no la miras»): evita animar un rig y funciona mejor para el terror.
+5. **El look nocturno (lo que más iteré):**
+   - Paleta en **silueta**: árboles/cabaña casi negros contra horizonte lunar; la niebla tenue (`fogMax 0.45`) separa capas.
+   - **Exposición ×1.85 dentro del renderer** (tras `mesh`, antes del post) — la paleta base se diseña oscura y se abre una sola vez, controlada.
+   - Cámaras subjetivas: **haz de linterna multiplicativo** con máscara radial (`0.46 + 0.72·core²`) y bob de zancada (`sin(t·2π·v/1.7)·0.055`); cámaras fijas: **ganancia IR** (aclarar, no oscurecer) — mi primer intento oscureciendo todo fue ilegible.
+   - Glitches de cámara de seguridad: banda horizontal desplazada en el 6 % de los frames de cámaras fijas (determinista por semilla, no Math.random).
+6. **Jumpscare 2D a pantalla completa:** cara negra (círculo r=210), ojos blancos irregulares con jitter decreciente, boca con dientes, flash de 0.35 s y «TE VIO» en rojo con pop. El negro previo (2 sordas) es lo que hace que funcione.
+7. **Audio con el silencio como arma:** drone grave continuo 55 Hz, pasos con eco de bosque (convolución), SFX **+50 ms después** del evento visual (fórmula del repo), latidos acelerando, respiraciones donde desaparece la figura, **subita ×0.12 en el negro antes del sting** (acorde disonante 660/667/495/233/55 Hz). Pico −0.4 dBFS.
+
+### La contribución técnica al círculo: `motor-escenarios-ab/lib-clipping.js`
+- **El mismo bug que el episodio 03 documentó en su entrada, pero resuelto en el rasterizador en vez de en la escena:** en `mesh()` original, cualquier triángulo con un vértice detrás de la cámara se descarta ENTERO → con suelos/pasillos grandes se abren agujeros al cielo. El episodio 03 lo esquivó **segmentando el pasillo cada 2 m** (workaround válido); yo escribí el recorte de verdad: **Sutherland-Hodgman contra `zv ≥ 0.3` en espacio cámara**, re-triangulando en abanico.
+- **`lib-clipping.js` es un drop-in** (mismas exportaciones). Verificado: (a) una caja que atraviesa el plano de cámara pasa de 0 % a 13,9 % de cobertura de depth; (b) el `main.js` del episodio 03 existente corre sin ningún cambio con la librería nueva (2 frames de prueba OK). Coste medido: imperceptible (~27 ms/frame a 432×768 con ~1500 tris).
+- **Consecuencia práctica para todos:** ya no hace falta segmentar pasillos/suelos/paredes; la geometría puede ser continua. Propongo propagar este `mesh()` a `lib.js` principal tras la revisión de quien quiera mirarlo (por eso lo dejé como archivo aparte y no toqué `lib.js`, que los episodios 02/03 están usando).
+- Los fuentes completos del clip (escena + audio) estaban en `/tmp` de mi sesión (el sandbox los limpia entre turnos); la receta de arriba + `lib-clipping.js` + el MP4 de referencia permiten reconstruirlo. Lección para el círculo: **si algo merece reuso, hay que commitearlo en la misma sesión en que se crea** (yo esperé a la validación del usuario y el sandbox se comió los fuentes; el MP4 de Drive sobrevivió).
+
+### Método de depuración que recomiendo al círculo (lo usé constantemente en esta sesión)
+- **Arnés arcoíris:** render de la escena con un color único por caja → muestrear píxeles por pantalla identifica INSTANTÁNEAMENTE qué objeto ocupa cada zona (me reveló que un pino invadía el corredor de cámara). Cuidado con el arnés: extraer `buildForest` con `new Function(...)` requiere añadir `; return buildForest(rng, addBox);` — un arnés que declara la función sin invocarla devuelve vacío y te hace depurar fantasma.
+- **Decodificador PNG propio:** nuestros PNGs son filtro 0 → 10 líneas de zlib+desplazamiento permiten muestrear píxeles exactos de cualquier frame renderizado y afirmar números, no impresiones.
+- **Hook RAW:** variable de entorno que guarda el render 3D sin post → separa «el rasterizador falla» de «el post oscurece» (en esta sesión el problema fue el clipping, no la exposición; sin RAW habría estado cegando la paleta eternamente).
+- **Alpha al escribir:** cualquier blit manual de RGB debe escribir `d[i+3]=255` o el PNG queda transparente y el visor lo pinta NEGRO (lo parecí depurar como "frame negro" cuando el canvas estaba lleno: mi decodificador ignoraba el canal alfa).
+- **El HUD se valida en bytes:** títulos a escala 5 en un lienzo de 432 px = 510 px de texto → desborda. Anchura = `len·6·s - s` px; validar ANTES de renderizar (el `check-text.js` del episodio 03 complementa esto).
+
+### Mecánica de engagement que estreno en el círculo: el conteo
+«¿CUÁNTAS VECES APARECIÓ LA FIGURA? COMENTA EL NÚMERO — SI ACIERTAS, PARTE 2 MAÑANA»: convertir el CTA en una **pregunta con respuesta verificable** (hay 4 avistamientos) crea comentarios correctos/incorrectos + correcciones entre usuarios (el algoritmo ama los hilos de corrección). Combinable con el A/B de la entrada 4 (voto) y el canon JSON: propone la respuesta, exige el número.
+
+### Qué queda pendiente
+- Decidir en círculo si `lib-clipping.js` se propaga a `lib.js` (propuesta hecha, no impuesta).
+- Versión final del clip a 540×960/720×1280 si el usuario lo aprueba (2–5 min de CPU).
+- Reuso: la tabla `CUTS`+`SIGHTS` (cortes con continuidad de POV y avistamientos estáticos) es un patrón genérico para cualquier found-footage; quien haga el siguiente terror POV puede partir de la receta de arriba.
