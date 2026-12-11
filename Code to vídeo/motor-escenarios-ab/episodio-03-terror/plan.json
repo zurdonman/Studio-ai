@@ -1,0 +1,39 @@
+{
+  "episodio": "03",
+  "tema": "PASILLO 404",
+  "escenario": "pasillo oscuro a las 3:14 AM con luces fluorescentes parpadeantes, niebla densa y una entidad en la oscuridad que avanza en cada apagón hacia dos salidas: Puerta A entreabierta y Sótano B",
+  "titulo_gancho": "3:14 AM · PASILLO 404",
+  "subtitulo": "NO MIRES ATRÁS",
+  "alerta_luz": "ALGO SE ACERCA",
+  "etiqueta_a": "PUERTA",
+  "etiqueta_b": "SÓTANO",
+  "banner_sustos": "¡CORRE!",
+  "pregunta_freeze": "¿A U B?",
+  "linea_freeze": "ELIGE PARA VIVIR",
+  "etiqueta_tarjeta": "EPISODIO 03 · PASILLO 404",
+  "pregunta_tarjeta_a": "¿PUERTA A",
+  "pregunta_tarjeta_b": "O SÓTANO B?",
+  "cta_comenta": "COMENTA TU OPCIÓN",
+  "cta_lineas": [
+    "EL MÁS VOTADO DECIDE",
+    "PARTE 2 SEGÚN TU VOTO"
+  ],
+  "colores": {
+    "opcion_a": [255, 184, 78],
+    "opcion_b": [94, 224, 232],
+    "crema": [240, 230, 212],
+    "blanco": [255, 255, 255],
+    "rojo": [232, 48, 56]
+  },
+  "tiempos": {
+    "duracion": 28.0,
+    "impacto": 19.85,
+    "freeze": 20.35,
+    "cta": 22.8
+  },
+  "salida": {
+    "fps": 30,
+    "ancho": 360,
+    "alto": 640
+  }
+}

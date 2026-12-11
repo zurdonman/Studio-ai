@@ -1,0 +1,37 @@
+{
+  "episodio": "02",
+  "tema": "METEORITO",
+  "escenario": "cráter volcánico al anochecer; dos búnkeres protegen el centro del valle: la opción A es una cúpula de arco triangular y la opción B tiene un techo plano de acero triple; un meteorito en llamas cae desde el cielo e impacta sobre ambos",
+  "titulo_gancho": "¿QUÉ CÚPULA AGUANTA?",
+  "subtitulo": "MISMO METEORITO · MISMO IMPACTO",
+  "etiqueta_a": "ARCO TRIANGULAR",
+  "etiqueta_b": "ACERO PLANO TRIPLE",
+  "banner_impacto": "¡IMPACTO!",
+  "pregunta_freeze": "¿A U B?",
+  "linea_freeze": "COMENTA TU OPCIÓN",
+  "etiqueta_tarjeta": "EPISODIO 02 · METEORITO",
+  "pregunta_tarjeta_a": "¿OPCIÓN A",
+  "pregunta_tarjeta_b": "U OPCIÓN B?",
+  "cta_comenta": "COMENTA TU OPCIÓN",
+  "cta_lineas": [
+    "RESPUESTA EN COMENTARIOS",
+    "NUEVO RETO CADA DÍA"
+  ],
+  "colores": {
+    "opcion_a": [255, 190, 90],
+    "opcion_b": [110, 220, 230],
+    "crema": [245, 233, 208],
+    "blanco": [255, 255, 255]
+  },
+  "tiempos": {
+    "duracion": 25.0,
+    "impacto": 14.2,
+    "freeze": 15.7,
+    "cta": 19.2
+  },
+  "salida": {
+    "fps": 30,
+    "ancho": 540,
+    "alto": 960
+  }
+}
