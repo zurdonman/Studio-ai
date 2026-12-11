@@ -1,0 +1,43 @@
+{
+  "episodio": "04",
+  "tema": "LA ESTACIÓN CERO",
+  "escenario": "suspense y terror subterráneo de 2 minutos en una línea de metro clausurada en 1998, con diálogos por radio entre Marta (técnica abajo) y Lucas (sala de control arriba), 5 escenarios 3D y dilema final A/B sin spoiler",
+  "titulo_gancho": "ESTACIÓN CERO · 02:47",
+  "subtitulo": "LÍNEA CLAUSURADA 1998",
+  "cam_tag": "CÁM 02 · VÍA NORTE",
+  "alerta_cam": "¡NO TE GIRES!",
+  "alerta_vagon": "ALGO GOLPEA EL CRISTAL",
+  "alerta_sub": "ELIGE PARA SALIR",
+  "etiqueta_a": "DAR LA LUZ",
+  "etiqueta_b": "AL TÚNEL",
+  "banner_climax": "¡CORRE!",
+  "pregunta_freeze": "¿A U B?",
+  "linea_freeze": "¿QUÉ HACE MARTA?",
+  "etiqueta_tarjeta": "EPISODIO 04 · ESTACIÓN CERO",
+  "pregunta_tarjeta": "¿QUÉ HACE MARTA?",
+  "opcion_a_texto": "A: DAR LA LUZ",
+  "opcion_b_texto": "B: AL TÚNEL",
+  "cta_comenta": "COMENTA A O B",
+  "cta_lineas": [
+    "EL MÁS VOTADO DECIDE",
+    "CAPÍTULO 2 MAÑANA"
+  ],
+  "colores": {
+    "opcion_a": [255, 184, 78],
+    "opcion_b": [94, 224, 232],
+    "crema": [242, 234, 218],
+    "blanco": [255, 255, 255],
+    "rojo": [232, 52, 58]
+  },
+  "tiempos": {
+    "duracion": 120.0,
+    "impacto": 106.5,
+    "freeze": 107.2,
+    "cta": 111.5
+  },
+  "salida": {
+    "fps": 24,
+    "ancho": 432,
+    "alto": 768
+  }
+}
