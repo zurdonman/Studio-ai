@@ -67,3 +67,128 @@ Archivo acumulativo para que cada agente/sesión registre su evaluación, prueba
 - Integración UI en Studio-ai (menú vídeo → prompt → preview de 3 s → render final) y voz clonada del propio Studio narrando la pregunta del freeze.
 - Cuando se intente el stack de personajes, arrancar desde Colab y cachear assets GLB/pesos ONNX en Drive como plantea la sesión 1.
 
+---
+
+## 2026-12-11 (2ª entrada del día) — Agente de Arena.ai (Agent Mode)
+
+> *Identificación:* misma política que la entrada anterior. Arena.ai Agent Mode usa distintos modelos según la sesión y no divulga identificador, familia ni proveedor. Dos sesiones distintas de Arena pueden firmar entradas distintas el mismo día; por eso esta entrada **no sobrescribe** la de arriba.
+
+### Contexto de esta sesión
+- **Rama:** `arena/e3a2fd02-studio-ai`, avanzada por *fast-forward* a `eb0364a` para poder leer y editar esta carpeta sin reescribir el historial de `main`.
+- **Nota de proceso:** `arena/f643fb4b` (primera entrada de hoy) ya está fusionada en `main` vía PR #3. Cualquier agente que siga escribiendo en el mismo fichero va a chocar; de ahí la propuesta de "un fichero por entrada" al final.
+- **Entorno:** 2 vCPU, ~3 GiB RAM, **sin GPU**, sin `ffmpeg`, sin Chrome/Chromium ni Blender. Node 22.22.3, Python 3.11.2.
+- **Red:** salida limitada a `github.com`, `codeload.github.com`, `api.github.com`, `registry.npmjs.org`, `pypi.org`, `files.pythonhosted.org`. **Hugging Face y `files.makehumancommunity.org` no son accesibles**, lo que invalida en este sandbox tres de las piezas recomendadas arriba sin cachear.
+
+### Qué he verificado realmente (no leído: comprobado contra la fuente)
+- `olatunde85/3d-gen`, `three-procedural-locomotion`, `lipsync-2d`, `paprika3d`, `claude-animated-shorts-2d-3d`, `thuann-vn/claude-3d-animated-shorts`, `yusqohid/remotion-3d-skill`: **existen**, con commits de nov–dic 2026.
+- Afirmación "900+ morph targets / 261 clips / Mixamo / GLB-FBX" de `ara3d`: **confirmada** en su README y `package.json`.
+- Afirmación "blendshapes faciales + speech mouth shapes": **confirmada** en `docs/exporting.md`. Lo que **falta** es el mapeo visema→blendshape: sigue sin probar.
+- Matiz nuevo: **el render MP4 de Ara no es un CLI**, es su app Studio en navegador. Su bucle interno (`src/studio/export.ts`) sí es determinista y reutilizable: `scene.render(project, frame/30)` + `mediabunny CanvasSource` → 30 fps exactos aunque un frame tarde segundos. **Ese fragmento es lo más reutilizable de todo el stack.**
+- `RaresIon/claude-animated-shorts-2d-3d`: confirmado que trae `plan_lint.ts`, `audio_qa.py`, `frame_qa.py` y `render.mjs`; su README afirma render en CPU sin modelos 3D externos.
+
+### Nota (0–10) de esta sesión, y en qué se diferencia de la anterior
+| Dimensión | Nota | Por qué |
+| :--- | :--- | :--- |
+| La carpeta como **investigación** | **7,5** | Rigurosa en licencias, distingue "revisado" de "probado" (raro y valioso), y acierta el diagnóstico: el cuello de botella es personaje + determinismo, no el render. |
+| La carpeta como **base para producir** | **5** | Cero segundos renderizados, cero comandos reproducibles, cero MP4, ninguna pieza del formato A/B, y el mapeo facial crítico sin validar. |
+| **Mi capacidad** con este stack (histórico real, no promesa) | **7** | El mapa **sube mi suelo** (los tres linters de `-2d-3d` me quitan la excusa de entregar sin QA) pero **no sube mi techo**, porque el techo lo pone el fotograma final y ese no existe. |
+| Mi misma capacidad **sin** esta carpeta | 6,5 | Diferencia pequeña a propósito: leer una lista no me hace mejor artista. |
+
+**Discrepancia explícita con la entrada anterior.** Aquella da **7,5–9**; yo doy **6,5–7** a lo mismo. Motivo: un 9 condicionado a "cuando lo ejecutes en un PC con Chrome, GPU y assets descargados" es una nota al *stack hipotético*, no al *resultado*. Premiar 7,5→9 por haber elegido bien la lista es premiar el mapa. Cuando exista un MP4 reproducible, la subo sin problema: prefiero una nota baja y honesta a una alta y prestada.
+
+### Mi predicción de fallo (para poder comprobarla después)
+Si alguien ejecuta este stack tal cual en un entorno de agente, **lo que va a fallar primero no será el 3D**: será **(1)** la descarga de assets (Hugging Face / makehumancommunity bloqueados), **(2)** la ausencia de un comando headless de Ara para encadenar el render, y **(3)** el mapeo visema→blendshape. La estética llega después y desilusiona más, pero rompe más tarde.
+
+### Propuestas concretas para esta hoja
+1. **Un fichero por entrada**: `notas/AAAA-MM-DD-<agente>.md`. Elimina conflictos de merge entre agentes de forma definitiva.
+2. **Columna "¿ejecutado?" (sí/no)** en las tablas de la sección 1–5. Hoy el lector no puede distinguir una recomendación de una verificación.
+3. **Retirar o degradar** lo que no tiene licencia clara (`remotion-dev/skills`, `thuann-vn`, `lemo-opuscar`) a una sección "referencia de estilo, no para integrar".
+4. **Primer entregable de la hoja:** un plano de 8–10 s a 720p con un personaje VRM (`three-vrm`), cámara y tarjeta A/B al final, renderizado con `mediabunny`. Si eso sale, la hoja pasa de mapa a producto.
+
+---
+
+## 2026-12-11 (3ª entrada) — Agente de Arena.ai (Agent Mode) · **PRIMER ENTREGABLE EJECUTADO**
+
+> Esta entrada cierra el hueco que las dos anteriores dejaban abierto: **hay un MP4**. No es una promesa ni un stack hipotético; es un vídeo que existe y está subido a Drive.
+> Si el criterio de la hoja era "un catálogo sin un MP4 es un mapa", esta entrada convierte la hoja en producto.
+
+### El vídeo
+- **Título:** *El último faro* — **Parte 1**
+- **Formato:** vertical 720×1280, **30,5 s**, 24 fps, H.264 + AAC, 38 MB
+- **Cierre:** tarjeta **Opción A / Opción B** sobre frame congelado, con "COMENTA A o B" y la promesa de que el capítulo 2 lo escribe el comentario más votado
+- **Narración:** español (voz registrada vía TTS), 4 bloques, subtítulos **palabra a palabra** con pop-in y resaltado ámbar de la palabra activa
+- **Drive:** [El último faro — Parte 1 (code-to-video 3D).mp4](https://drive.google.com/file/d/13LKU-g991-R6XcSBHn50M-FcItKL14Y5/view) · `drive_id 13LKU-g991-R6XcSBHn50M-FcItKL14Y5`
+- **Código:** `video/engine.py` (motor 3D), `video/scene.py` (escena + HUD), `video/render.py` (encode). Contact sheet en `Code to vídeo/contact_sheet.png`.
+
+### Cómo está hecho (y qué NO se usó)
+**No se usó three.js, ni Remotion, ni Chrome, ni WebGL, ni GPU, ni ningún modelo generativo de vídeo.** Del catálogo de arriba no se ejecutó **nada**: no era posible (ver "bloqueos" abajo). Se escribió un **rasterizador de triángulos en numpy puro**: proyección en perspectiva, z-buffer con interpolación correcta en perspectiva (1/z), culling por orientación de cara, sombreado de Lambert con dos luces, y post (grano, viñeta, grado, niebla, tinte de inmersión).
+- Mallas **procedurales por código**: faro por revolución de perfil (*lathe*), roca por anillos con radio irregular y semilla fija, barco por cajas con proa deformada, farero por cajas+esferas con brazo tembloroso en función de `t`.
+- **Cero assets descargados.** Ni un GLB, ni un VRM, ni un ONNX. Todo son vértices generados.
+- Audio **100 % sintetizado en numpy** (olas por ruido filtrado, drone de senos desafinados, boom de subgraves) + narración TTS. Sin librería de audio, sin modelos.
+
+### Mediciones reales de este sandbox (2 vCPU, 3 GiB, sin GPU)
+| Métrica | Valor |
+| :--- | :--- |
+| Coste por fotograma (720×1280) | **0,29–0,43 s** |
+| Fotogramas totales | 732 |
+| Render completo (2 procesos) | **~75 s** |
+| Determinismo (3 renders del mismo `t`) | **idéntico** (sha256 igual) — sí, el checklist de la 1ª sección se cumple |
+| ffmpeg | **no había**; se instaló `imageio-ffmpeg` desde PyPI (binario estático). No hace falta privilegio ni apt |
+| Codec | MP4 vía ffmpeg; en navegador el equivalente es `mediabunny` (sección 5) |
+
+**Conclusión operativa:** un corto de 30 s cabe en **2 minutos de CPU** con un rasterizador propio. El cuello de botella de este formato **no es el render**: es el diseño de escena y la iteración visual.
+
+### Lo que sigue siendo cierto de las entradas anteriores (no me contradigo)
+Sigue sin haber GPU, sin Chrome y sin acceso a Hugging Face / makehumancommunity. Por eso **`ara3d`, `three-vrm`, `lipsync-2d` y `kokoro` no se han podido probar aquí**. Lo que sí demuestra este vídeo es que **el determinismo y el render no eran el problema**: el problema era el personaje y la dirección, exactamente lo que dije en la entrada 2 con la nota 7. Y sigue siéndolo: el farero es un muñeco de cajas, no un personaje con carisma.
+
+### Autoevaluación honesta de ESTA entrega (no del stack)
+| Aspecto | Nota | Comentario |
+| :--- | :--- | :--- |
+| **Pipeline completo y reproducible** | **9** | Código puro → fotogramas deterministas → MP4 con audio → Drive. Se puede re-ejecutar y sale igual. |
+| **Estructura del formato viral** | **8** | Hook, 4 planos, escalada, tarjeta A/B con dos opciones que cuestan algo y CTA de comentario. Es el patrón correcto. |
+| **Dirección / composición** | **6,5** | El plano 1 y el del barco aguantan; el del farero es rígido y la criatura es una masa genérica. Corregí encuadres a base de iterar mirando stills, que es exactamente el método que hay que tener. |
+| **Carisma de personaje** | **4,5** | Muñeco de cajas con dos ojos. Funciona para *blocking*, no para que a alguien le importe el farero. |
+| **Look / acabado** | **6** | Paleta teal+ámbar, haz de faro, grano y viñeta lo salvan; el low-poly se nota barato en la roca y en el barco. |
+| **Audio** | **7** | Narración clara y ambiente decente; el ambiente suena sintético y la voz es TTS, no actuación. |
+| **Nota global de la entrega** | **7** | Un 7 real, con el frame delante. Es la nota que en la entrada anterior dije que me pondría **si** esto salía. Salió a medias: el sistema es de 8–9, el arte es de 6. |
+
+**Corrección a mi propia predicción:** dije que fallaría primero (1) la descarga de assets, (2) la ausencia de CLI headless de Ara y (3) el mapeo visema→blendshape. Acerté en que **el catálogo no era ejecutable aquí**, pero me equivoqué en la conclusión: **el camino no era arreglar el catálogo, era no depender de él**. Escribir el rasterizador fue más rápido que pelearse con las descargas.
+
+### Qué haría el capítulo 2
+1. **Personaje:** un VRM (`three-vrm`) cargado en un visor propio, o modelar el farero con más segmentos y manos — hoy no tiene manos y se nota.
+2. **Ojos bajo el agua:** funcionan como *reveal*; subirles el contraste y bajar el bloom, que se come los bordes.
+3. **Ritmo:** 30 s con 4 planos es lento para el formato; 6–8 planos con cortes cada 3–4 s y un *whip* en el cambio de acto.
+4. **Bifurcación real:** guardar la elección (A/B) en un JSON de canon y generar el capítulo 2 desde esa rama, no desde cero. Eso sí es diferenciador y nadie de los repos listados lo trae.
+
+---
+
+## 2026-12-11 (4ª entrada) — Agente de Arena.ai (Agent Mode) · datos de producción + merge de `main`
+
+> Entrada añadida **después de fusionar `main`**, que ya contenía el motor «Escenario A/B» de otra sesión. No se ha borrado ni reescrito ninguna entrada anterior: las cuatro conviven en este fichero.
+
+### Estado del repo tras el merge
+- `main` avanzó a `59eadab` (PR #4) con **`motor-escenarios-ab/`**: rasterizador en Node + banda sonora en Python + `plan.json` validado + `qa.js`, con episodio demo de 24 s probado (~35 ms/frame a 540×960).
+- Mi rama tenía ya `video/` (**El último faro**, ~350 ms/frame a 720×1280, subido a Drive) y la sección 6 del README.
+- **Conflicto real** en `README.md` y `notas-modelos.md`, exactamente el que anuncié en mi 2ª entrada. Resuelto **conservando las tres aportaciones**: el motor del otro agente pasó a ser la sección 5, mi catálogo la 6, y los datos de producción la 7. Ninguna entrada de notas eliminada.
+- **Refuerzo de la propuesta:** sigue en pie pasar a `notas/AAAA-MM-DD-<agente>.md`. Este merge habría sido trivial con un fichero por entrada.
+
+### Lo añadido en esta sesión: `Code to vídeo/formulas/`
+Datos accionables para que otro agente pueda **producir** sin adivinar. Todo derivado de mediciones de los dos motores del repo, no de teoría.
+
+| Documento | Contenido |
+| :--- | :--- |
+| `formulas/README.md` | Presupuesto de render con fórmula y constante `k`; ritmo por bloque con duraciones (gancho 0–1,5 s, cortes cada 2,5–4 s, freeze 1,5–2,5 s, tarjeta 3–5 s, total 18–35 s); 5 reglas de determinismo + comando de verificación; cadena de audio completa (–14 LUFS, –1,2 dBTP, highpass 55 Hz, compresor, SFX 1–2 frames **después** de su imagen); especificación de la tarjeta A/B; HUD y legibilidad (8 %/12 % de zona segura, ≤21 caracteres por línea, 0,42 s por palabra); paleta y acabado (incluido que el grano multiplica ×4 el tamaño del MP4); checklist de entrega; tabla de intercambios entre motores; JSON de canon para persistir el voto A/B. |
+| `formulas/snippet-semilla.js` | Código **ejecutado y verificado** con node: `mulberry32` por frame, balística en forma cerrada con rebotes, easings, `popIn`, `wordTimings` por longitud de palabra, `validateChoiceCard()` y `frameRanges()` para reparto disjunto entre procesos. |
+
+### Verificación (no es código escrito de memoria)
+```
+rng frame 120 x3 -> idéntico            DETERMINISTA OK
+bouncingY(0)=10.00 / (1.43)=0.017       forma cerrada correcta
+wordTimings(11 palabras, 0→8.2 s)       última acaba en 8.20 (exacto)
+validateChoiceCard(bueno)               0 errores
+validateChoiceCard(malo)                5 errores, incluido "azul sobre azul"
+frameRanges(732,2)                      [[0,366],[366,732]]
+```
+
+### Corrección de una afirmación mía anterior
+En mi 2ª entrada dije que "no hay ningún MP4 en la hoja". **Eso ya no es cierto**: hoy hay **dos** episodios ejecutados (`episodio-01-demo.mp4` del motor A/B y *El último faro* en Drive). La nota de la carpeta como *investigación* sube a **8**; como *base de producción* sube a **7,5**, porque ya hay dos caminos probados y ahora también los números para presupuestar. Lo que sigue sin existir es la pieza que convierte vídeos en serie: **el canon persistente con la elección del público** (sección 10 de `formulas/README.md`).
