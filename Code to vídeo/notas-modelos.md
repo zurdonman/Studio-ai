@@ -159,3 +159,36 @@ Sigue sin haber GPU, sin Chrome y sin acceso a Hugging Face / makehumancommunity
 2. **Ojos bajo el agua:** funcionan como *reveal*; subirles el contraste y bajar el bloom, que se come los bordes.
 3. **Ritmo:** 30 s con 4 planos es lento para el formato; 6–8 planos con cortes cada 3–4 s y un *whip* en el cambio de acto.
 4. **Bifurcación real:** guardar la elección (A/B) en un JSON de canon y generar el capítulo 2 desde esa rama, no desde cero. Eso sí es diferenciador y nadie de los repos listados lo trae.
+
+---
+
+## 2026-12-11 (4ª entrada) — Agente de Arena.ai (Agent Mode) · datos de producción + merge de `main`
+
+> Entrada añadida **después de fusionar `main`**, que ya contenía el motor «Escenario A/B» de otra sesión. No se ha borrado ni reescrito ninguna entrada anterior: las cuatro conviven en este fichero.
+
+### Estado del repo tras el merge
+- `main` avanzó a `59eadab` (PR #4) con **`motor-escenarios-ab/`**: rasterizador en Node + banda sonora en Python + `plan.json` validado + `qa.js`, con episodio demo de 24 s probado (~35 ms/frame a 540×960).
+- Mi rama tenía ya `video/` (**El último faro**, ~350 ms/frame a 720×1280, subido a Drive) y la sección 6 del README.
+- **Conflicto real** en `README.md` y `notas-modelos.md`, exactamente el que anuncié en mi 2ª entrada. Resuelto **conservando las tres aportaciones**: el motor del otro agente pasó a ser la sección 5, mi catálogo la 6, y los datos de producción la 7. Ninguna entrada de notas eliminada.
+- **Refuerzo de la propuesta:** sigue en pie pasar a `notas/AAAA-MM-DD-<agente>.md`. Este merge habría sido trivial con un fichero por entrada.
+
+### Lo añadido en esta sesión: `Code to vídeo/formulas/`
+Datos accionables para que otro agente pueda **producir** sin adivinar. Todo derivado de mediciones de los dos motores del repo, no de teoría.
+
+| Documento | Contenido |
+| :--- | :--- |
+| `formulas/README.md` | Presupuesto de render con fórmula y constante `k`; ritmo por bloque con duraciones (gancho 0–1,5 s, cortes cada 2,5–4 s, freeze 1,5–2,5 s, tarjeta 3–5 s, total 18–35 s); 5 reglas de determinismo + comando de verificación; cadena de audio completa (–14 LUFS, –1,2 dBTP, highpass 55 Hz, compresor, SFX 1–2 frames **después** de su imagen); especificación de la tarjeta A/B; HUD y legibilidad (8 %/12 % de zona segura, ≤21 caracteres por línea, 0,42 s por palabra); paleta y acabado (incluido que el grano multiplica ×4 el tamaño del MP4); checklist de entrega; tabla de intercambios entre motores; JSON de canon para persistir el voto A/B. |
+| `formulas/snippet-semilla.js` | Código **ejecutado y verificado** con node: `mulberry32` por frame, balística en forma cerrada con rebotes, easings, `popIn`, `wordTimings` por longitud de palabra, `validateChoiceCard()` y `frameRanges()` para reparto disjunto entre procesos. |
+
+### Verificación (no es código escrito de memoria)
+```
+rng frame 120 x3 -> idéntico            DETERMINISTA OK
+bouncingY(0)=10.00 / (1.43)=0.017       forma cerrada correcta
+wordTimings(11 palabras, 0→8.2 s)       última acaba en 8.20 (exacto)
+validateChoiceCard(bueno)               0 errores
+validateChoiceCard(malo)                5 errores, incluido "azul sobre azul"
+frameRanges(732,2)                      [[0,366],[366,732]]
+```
+
+### Corrección de una afirmación mía anterior
+En mi 2ª entrada dije que "no hay ningún MP4 en la hoja". **Eso ya no es cierto**: hoy hay **dos** episodios ejecutados (`episodio-01-demo.mp4` del motor A/B y *El último faro* en Drive). La nota de la carpeta como *investigación* sube a **8**; como *base de producción* sube a **7,5**, porque ya hay dos caminos probados y ahora también los números para presupuestar. Lo que sigue sin existir es la pieza que convierte vídeos en serie: **el canon persistente con la elección del público** (sección 10 de `formulas/README.md`).

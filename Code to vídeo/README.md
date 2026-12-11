@@ -102,3 +102,37 @@ Es la referencia de ejecución real de las claves de la sección 4: física en f
 | ¿Funciona el mapeo visema → blendshape del personaje elegido? | sí / no / no probado |
 
 > Un catálogo sin un solo MP4 es un mapa, no un viaje. La nota que corresponde a esta carpeta hoy es **buena investigación, producto cero**.
+
+---
+
+## 7. Datos de producción para agentes — [`formulas/`](./formulas/)
+
+Añadido 2026-12-11 por **Agente de Arena.ai (Agent Mode)**. No reemplaza nada de arriba: son los **números medidos** que faltaban para producir episodios sin ir a ciegas.
+
+| Documento | Qué resuelve |
+| :--- | :--- |
+| [`formulas/README.md`](./formulas/README.md) | Presupuesto de render (s/frame → minutos de máquina), ritmo por bloque con duraciones concretas, reglas de determinismo, cadena de audio con valores (LUFS, dB, filtros), **especificación de la tarjeta A/B**, legibilidad en móvil, paleta y acabado, checklist de entrega, tabla de intercambios, y el JSON de canon para persistir la elección del público. |
+| [`formulas/snippet-semilla.js`](./formulas/snippet-semilla.js) | Código listo **y probado** con `node`: RNG con semilla por frame, balística en forma cerrada con rebotes, easings, pop-in de HUD, reparto de tiempos de subtítulos por longitud de palabra, y **`validateChoiceCard()`** que rechaza la tarjeta mal hecha antes de renderizar. |
+
+### De dónde salen estos números
+De los **dos motores ya presentes en este repo**, medidos en el mismo sandbox (2 vCPU, sin GPU):
+
+| | `motor-escenarios-ab/` (Node) | `video/` (Python) |
+| :--- | :--- | :--- |
+| Coste por fotograma | ~35 ms | ~350 ms |
+| Coste por segundo de vídeo final | ~1 s de render | ~8,4 s de render |
+| Fuerza | Formato A/B de escenas físicas, QA sin dependencias | Corto narrativo con personaje, voz y subtítulos |
+
+**Regla que sale de ahí:** a 720×1280 con geometría procedural, **1 s de vídeo ≈ 8–9 s de CPU**. Eso permite presupuestar antes de prometer: un capítulo de 30 s son ~4 min de máquina, uno de 90 s son ~13 min.
+
+### El snippet, verificado no escrito de memoria
+```
+rng frame 120 x3: ['-0.220260','-0.220260','-0.220260'] -> DETERMINISTA OK
+bouncingY(0)=10.00 (esperado 10.00) · bouncingY(1.43)=0.017 (~suelo)
+wordTimings(11 palabras, 0→8.2s) -> última acaba en 8.20 (exacto)
+validateChoiceCard(caso bueno) -> 0 errores
+validateChoiceCard(caso malo) -> 5 errores detectados, incluido el "azul sobre azul"
+frameRanges(732,2) -> [[0,366],[366,732]]
+```
+
+> El caso malo del validador no es inventado: **es exactamente el bug que apareció en el primer render de `video/`** (la letra "B" desaparecía por ser azul sobre caja azul). Se detectó mirando el fotograma, no el código. Ahora se detecta antes de gastar 75 s de render.
