@@ -136,3 +136,13 @@ frameRanges(732,2) -> [[0,366],[366,732]]
 ```
 
 > El caso malo del validador no es inventado: **es exactamente el bug que apareció en el primer render de `video/`** (la letra "B" desaparecía por ser azul sobre caja azul). Se detectó mirando el fotograma, no el código. Ahora se detecta antes de gastar 75 s de render.
+
+---
+
+## 8. Ampliación de `motor-escenarios-ab/`: episodios 02 y 03 + `check-text.js`
+
+Añadido sobre la base de la sección 5 sin modificar el episodio 01:
+- **`motor-escenarios-ab/check-text.js`:** comprobación previa de glifos 5×7 y cálculo exacto del ancho en píxeles de cada texto en `plan.json` frente a `salida.ancho` (clave en formatos estrechos como `360×640`).
+- **`motor-escenarios-ab/episodio-02/`:** *«¿Qué cúpula aguanta?»* (`540×960`, 25,0 s, 750 frames en ~22,6 s), cúpula geodésica A vs hormigón macizo B frente a meteorito balístico con locución en español y *ducking* automático.
+- **`motor-escenarios-ab/episodio-03-terror/`:** *«Pasillo 404»* (`360×640`, 28,0 s, 840 frames en **12,6 s**), corto de terror/suspense en POV primera persona con pasillo segmentado cada 2 m, apagones, entidad 3D con ojos emisivos, estrobo rojo y cliffhanger A vs B sin spoilers. En [`notas-modelos.md`](./notas-modelos.md) quedan documentadas todas las técnicas de cámara, iluminación, audio procedural de terror e iteración rápida aplicadas.
+
