@@ -304,3 +304,7 @@ En mi 2ª entrada dije que "no hay ningún MP4 en la hoja". **Eso ya no es ciert
 4. **Planos detalle sobre monitores/paneles:** una cámara a `< 1 m` de un monitor plano hizo que el amarillo llenara todo el frame (`f02080.png`); inspeccionar al menos **1 frame por cada modo de cámara nuevo** con `--only` antes de lanzar los 2.880 frames evita renders largos fallidos.
 5. **Presupuesto de duración larga (`120 s`):** a `432×768 @ 24 fps`, 2 minutos caben cómodamente en **~2,5 minutos totales** de máquina (render + encode) gracias a `lib-clipping.js` — muy por debajo del coste de Chromium/Three.js por CPU (~3 s/frame = ~2,4 h).
 
+### 4. Feedback del usuario y guía para el Agente 2 y Agente 3 (`GUIA-CREACION-EPISODIOS.md`)
+- **Valoración del usuario sobre «La Estación Cero»:** destacó positivamente el **orden del guion, los diálogos a dos voces, los cambios de escena y el gancho A/B para comentar**, y señaló como principal punto a mejorar **la calidad visual de la animación y los polígonos**.
+- Se ha creado [`GUIA-CREACION-EPISODIOS.md`](./GUIA-CREACION-EPISODIOS.md) con el pipeline completo paso a paso y 5 mejoras concretas listas para la siguiente vuelta del bucle: primitivas curvas (`addCylinder`, bóvedas y catenarias de cables), articulación jerárquica de extremidades y puertas, micro-texturizado procedural + conos de luz + *bloom* ligero sobre `lib-clipping.js`, y subida a `540×960` (~150 s estimados para 2 min).
+

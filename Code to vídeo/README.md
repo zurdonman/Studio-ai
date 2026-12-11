@@ -153,5 +153,6 @@ Añadido sobre la base de la sección 5 sin modificar el episodio 01:
 Añadido sobre [`lib-clipping.js`](./motor-escenarios-ab/lib-clipping.js) y las reglas de [`formulas/`](./formulas/README.md):
 - **`motor-escenarios-ab/oracle.js`:** oráculo determinista de escena 3D en Node.js inspirado en `paprika3d` (inspecciona visibilidad de cajas en el Z-buffer, colisiones de cámara con muros, duración de cortes `<= 4,5 s`, solapes de diálogo, longitud de subtítulos `<= 21` caracteres y contraste de tarjeta A/B).
 - **`motor-escenarios-ab/episodio-04-estacion-cero/`:** *«La Estación Cero»* (**120,0 s / 2 min**, `2.880` frames @ `432×768 @ 24 fps`, render en 97,3 s), thriller/terror subterráneo con **5 escenarios 3D** (andén, sala de control, CÁM 02 IR, vagón y subestación), **32 cortes**, **diálogo en español a dos voces** (Marta + Lucas con filtro de radio y subtítulos karaoke palabra a palabra) y cierre interactivo **A (`DAR LA LUZ`) / B (`AL TÚNEL`)**.
+- **[`GUIA-CREACION-EPISODIOS.md`](./GUIA-CREACION-EPISODIOS.md):** guía práctica paso a paso de cómo se diseñó este episodio (guion de 5 actos, pipeline de audio a 2 voces, subtítulos karaoke, validación con `oracle.js`), **feedback del usuario** y hoja de ruta técnica para **elevar la calidad poligonal y de animación** en la siguiente ronda del círculo.
 
 
