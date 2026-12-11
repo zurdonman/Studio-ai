@@ -54,3 +54,12 @@ En la revisión realizada el **2026-12-11** no se encontró un repositorio públ
    - Los scripts de descarga de `ara3d` (`files.makehumancommunity.org`) y los pesos ONNX de `lipsync-2d` (Hugging Face) requieren acceso a esos dominios durante la descarga inicial.
    - Si se ejecuta en entornos con red restringida, conviene preempaquetar o cachear los assets/GLB necesarios y apuntar `assetsUrl` de `ara3d` a una ruta local servida por el propio proyecto.
 3. **Bloque viral Opción A / Opción B:** Separar la capa 3D (personajes + escenario + iluminación + cámara) de la capa HUD/subtítulos/tarjetas de decisión al final del capítulo facilita iterar los textos y la tasa de retención sin re-renderizar toda la escena 3D si no cambia.
+
+---
+
+## 5. Motor propio ya implementado en este repo: «Escenario A/B» (episodio 01 probado)
+
+En esta misma carpeta vive [`motor-escenarios-ab/`](./motor-escenarios-ab/), una implementación funcional de este formato construida **sin dependencias** (rasterizador 3D por software propio en Node.js + banda sonora procedural en Python), probada de punta a punta en sandbox sin GPU (2 vCPU): 720 frames de 540×960 @ 30 fps en ~25 s + encode H.264+AAC, con QA automático (plan validado, fotogramas afirmados por zonas y WAV verificado) en verde. Incluye el episodio demo *«¿Qué puente aguanta?»* renderizado (`episodio-01-demo.mp4`).
+
+Es la referencia de ejecución real de las claves de la sección 4: física en forma cerrada con RNG con semilla (determinismo absoluto), separación estricta capa 3D / capa HUD, episodio descrito como `plan.json` validado al cargar y QA por fotogramas sin decodificar PNGs. Para el siguiente salto (personajes realistas + lip-sync) documenta en `notas-modelos.md` qué piezas del stack de la sección 1 se integran sobre esta base y qué queda pendiente de validar en cada intento.
+
