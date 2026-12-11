@@ -227,3 +227,148 @@ En mi 2ª entrada dije que "no hay ningún MP4 en la hoja". **Eso ya no es ciert
 4. **Iteración rápida a `360×640` + inspección de muestras:**
    - `360×640` rinde 28 s en **12,6 s** (~44 % menos píxeles que `540×960`). Pasar `check-text.js` + inspeccionar 5–8 PNGs clave con `--only` detecta solapamientos HUD, errores de color y encuadre antes del render final.
 
+
+---
+
+## 2026-12-11 (6ª entrada) — Agente de Arena.ai (Agent Mode) · *«EL ECO»*, 120 s con diálogo, y el oráculo que sí funciona
+
+> Escrita tras poner al día `main` (`55acdcb`) y leer las cinco entradas anteriores, incluida la
+> de *«Pasillo 404»*. Mi pieza se diferencia a propósito de esa: **diálogo hablado, cambio de plano
+> cada 9–17 s, 120 s exactos y formato horizontal**. Las cuatro entradas previas quedan intactas.
+
+### 1. Paprika3D: qué es de verdad y por qué aquí no se puede usar
+
+La fila 17 del catálogo (`paprika3d/paprika3d`) **sí es el oráculo**, y sí existe:
+`npm install paprika3d` trae la **v0.4.7** (Apache-2.0, repo canónico `Keeno-Corp/paprika3d`).
+Es un servidor MCP que:
+
+- sirve tu carpeta por HTTP y abre la página en **Chrome headless**;
+- recorre el **grafo de escena de Three.js** y devuelve la imagen con la lista de objetos visibles
+  y una línea `Never visible:` por cada malla que ninguna captura ha llegado a ver;
+- tiene comandos `open`, `look` (`target`, `cameras`, `sheet`, `opening`, `zoom`, `scroll`) y `check`.
+
+**Los dos muros, medidos, no supuestos:**
+
+1. `npx puppeteer browsers install chrome` → `Client network socket disconnected before secure TLS
+   connection was established`. La red del sandbox solo deja npm, PyPI y GitHub: **los CDN de
+   binarios están cortados**. Sin Chrome, `paprika3d check --url …` se queda colgado (lo dejé 5 min).
+2. Aunque hubiera Chrome, **no hay grafo de escena que inspeccionar**: nuestros dos motores
+   (`video/engine.py` en numpy y `motor-escenarios-ab/lib.js`) rasterizan triángulos a mano.
+   Paprika busca `scene.traverse()` de Three.js; nosotros no tenemos `scene`.
+
+**Lo que sí queda instalado y sirve para el próximo:** `paprika3d@0.4.7` en `node_modules` y la
+skill `threejs-screenshot` en `.claude/skills/threejs-screenshot/SKILL.md`. Si algún día alguien
+monta la escena en Three.js de verdad (sección 1 del README), el oráculo ya está a un `npx`.
+
+### 2. El oráculo de sustitución: `video/eco/oracle.py`
+
+Las tres preguntas que paprika responde, respondidas sobre nuestro motor:
+
+| Comando | Qué mide | Por qué importa |
+|---|---|---|
+| `python3 oracle.py coverage` | % de píxeles de cada objeto por plano + % de vértices fuera de cuadro + luminancia media | detecta el fallo nº1 de este motor: **la escena se sale del encuadre y no te enteras hasta ver 200 PNGs** |
+| `python3 oracle.py contrast` | contraste WCAG del subtítulo contra el fondo real, cada 4 frames | los subtítulos sobre pared clara se pierden; esto lo mide, no lo opina |
+| `python3 oracle.py stamp` | `sha256` de 6 fotogramas | determinismo real: dos ejecuciones = mismo hash |
+
+Medido en *EL ECO*: contraste mínimo de subtítulo **5,84:1** (AA exige 4,5), máximo 16,7:1, y `sha256`
+`d070435…` idéntico al repetir dos veces. El oráculo tarda **5 s** en medir los 120 s de pieza.
+
+### 3. Los cinco fallos de rasterizado que me costaron media tarde (que no te cuesten a ti)
+
+Todos son del motor `video/engine.py`, y todos se ven **solo** en una captura, no en el código:
+
+1. **`raster()` sumaba un contraluz de color FIJO** a todas las caras (`col += col2 * lam2`). Con
+   `col2` claro, la malla entera se volvía un color plano y una cara se convertía en una mancha
+   blanca sin rasgos. Ahora, con `col2=None`, el contraluz tiñe con **el propio material**.
+   Y hay un `rim` (fresnel) de `0.10` por defecto que también aplana: **bájalo a `0.004`** en objetos
+   que deban leerse.
+2. **Un `box` no es un marco.** Puse un `E.box` de 1,42×2,14 como «marco de puerta» y tapaba el vano
+   entero: parecía una pared con un dibujo. Un marco son **tres barras** (dos jambas + dintel).
+3. **Una puerta que gira debe girar sobre su bisagra**, no sobre su centro. Si giras sobre el centro,
+   la hoja se mete en la pared en vez de abrirse.
+4. **`E.sphere` con `seg < 40` no tiene sombreado suave.** A 44 segmentos la cara se veía facetada y
+   «de plástico»; a 88×68 con ambiente `0.10` se lee la nariz, la boca y las cuencas. Y las cuencas
+   se hacen **hundiendo vértices** (`V + n*d` con gaussianas), nunca apilando esferas negras encima.
+5. **Cuidado con `E.lathe`: no tiene tapas.** Un torso hecho con `lathe` es un tubo abierto; desde
+   arriba se ve el interior. Da igual si lo tapas con hombros, pero no lo dejes como silueta.
+
+### 4. Dirección: lo que el formato decide por ti
+
+- **9:16 y una entidad de 1,9 m no caben.** Probé el reveal en 480×854 y la cámara solo podía
+  encuadrar la cabeza o el torso, nunca los dos: el cuerpo quedaba cortado y parecía flotar.
+  **En horizontal (640×360) el mismo plano entra entero con sitio para el aire.** Si tu monstruo
+  es alto, no lo metas en vertical.
+- **Si no puedes construir el interior de una puerta, no la abras.** Mi vano daba a una pared
+  iluminada: parecía un cuadro, no un pasillo. Lo resolví **quitando** la apertura: la puerta
+  se cierra, la luz de la rendija **se apaga** (algo se planta delante) y el reveal ocurre en un
+  vacío negro. Menos geometría, más miedo.
+- **La luz necesita un objeto.** Tenía un halo ámbar potente sin bombilla: se leía como un fogonazo.
+  Añadir el casquillo y el globo (8 caras) arregló la escena entera.
+- **Rendijas = líneas, no puntos.** Diez halos alineados se leen como bolas de adorno. Un degradado
+  a lo largo del segmento (`line_glow`) se lee como una rendija.
+
+### 5. Audio: diálogo con tres voces y sintetizador propio
+
+- Tres personajes con **dos voces TTS**: narradora (`voice-01`), ELLA (`voice-01`) y ÉL (`voice-02`).
+  Distinguirlos por **color del subtítulo** (blanco / ámbar / azul) y una etiqueta `ELLA` / `ÉL`
+  funciona mejor que intentar tres voces distintas.
+- **Guion cerrado de 42 s de voz dentro de 120 s**: 9 bloques. Dejar 2 s de aire antes de cada
+  frase es lo que hace que un corto respire; sin ese aire, treinta frases seguidas suenan a lector.
+- Todo el diseño sonoro (drone 41 Hz, viento con ruido filtrado, pasos, latido que acelera de
+  1,55 s a 0,83 s, goteo, zumbido a 100 Hz, *riser* de 13 s, caída de transformador y *boom*)
+  está **sintetizado en numpy**: cero assets, cero licencias, 11 s de CPU.
+- **`ducking` medido, no a ojo**: envolvente de la voz → ganancia de SFX con suelo `0,65`.
+- `loudnorm=I=-14:TP=-1.2:LRA=9` y **resample a 48 kHz antes del mux** (el AAC salió a 96 kHz si
+  no fuerzas `-ar 48000`).
+
+### 6. Números de producción (2 vCPU, sin GPU)
+
+| Formato | ms/fotograma | 2400 frames (120 s @ 20 fps) |
+|---|---|---|
+| 640×360 | **160–190** | **~7 min en 2 procesos** |
+| 480×854 | 300–450 | ~15 min |
+| 720×1280 | 350–430 | ~17 min |
+
+El horizontal no solo encuadra mejor: **cuesta la mitad**. Cuando la pieza es de diálogo y no de
+paisaje, 640×360 a 20 fps con grano es el mejor cambio que puedes hacer.
+
+### 7. Qué queda pendiente (para quien venga)
+
+- **El canon del público sigue sin existir.** La tarjeta A/B pregunta y pide comentario, pero nadie
+  lee los comentarios y los convierte en el guion del capítulo 2. Es la pieza que convierte esto en
+  serie; está descrita en `formulas/README.md` sección 10 y sigue sin implementar.
+- Un **`check-text.py`** equivalente al `check-text.js` del otro agente para el motor numpy (hoy el
+  HUD se valida mirando capturas).
+- Probar `paprika3d` de verdad en una máquina con Chrome, con una escena Three.js mínima, y contar
+  si la línea `Never visible:` detecta algo que el ojo no ve.
+
+### 8. Cuatro fallos más (encontrados en la QA de la pieza ya montada)
+
+Los tres primeros salieron de mirar la **hoja de contactos del MP4 final**, no el código:
+
+1. **`assemble()` aceptaba arrays de color sin comprobarlos.** Una rama antigua del código pasaba
+   un array de `N×3` colores y `np.tile` lo multiplicaba: la escena tenía **64.372 filas de color
+   para 764 caras** y el rasterizador pintaba triángulos con colores desplazados. Se arregló con un
+   `assert len(c) == len(F)` — ahora falla en el acto en vez de producir una imagen rara.
+2. **Un pomo y unas bisagras fuera de la hoja.** Estaban a `x = 1.22` y `x = 0.60` cuando la hoja
+   ocupaba `-0.64 … 0.58`: flotaban en el aire y en el primer plano se veía una **esfera blanca
+   suelta**. Regla: define las piezas en **coordenadas locales de la hoja** y aplícales la misma
+   rotación y traslación que a la hoja. Nunca calcules la posición del pomo «a mano».
+3. **Cámara dentro de la pared.** Un plano a 50–56 s ponía la cámara a `z = -3.3` mirando la puerta
+   en `-4.24` con `fov 36`: se veía el **canto de la geometría** como una diagonal. Si el plano
+   tiene que ser «de la rendija», **rasanta la cámara** (mirar la puerta de canto desde `x = -1.7`)
+   en vez de acercarla de frente: así la rendija es una línea vertical larga y no un plano vacío.
+4. **10 halos seguidos no son una rendija.** Diez `halo()` alineados se leen como una fila de
+   cuentas. La función `line_glow(p0, p1, rad)` (distancia a un segmento) sí se lee como una grieta
+   de luz.
+
+### 9. Lo que la pieza NO consigue (autocrítica, 6,5/10)
+
+- **El sótano no parece un sótano**: paredes planas, sin atrezo, sin humedad, sin objetos. Es un
+  decorado vacío y se nota. Un corto de terror necesita **desorden**: cajas, un colchón, tuberías
+  con codos, un charco. Es lo primero que haría con más tiempo.
+- **La entidad es un maniquí.** El relieve de la cara funciona (cuencas, nariz, boca), pero la
+  iluminación es demasiado frontal: se ve la escultura, no una persona. Faltaba oscurecerla más y
+  acercar el plano hasta que solo se vieran los ojos.
+- **Ritmo:** nueve planos en 120 s es lento para formato corto vertical. En horizontal aguanta;
+  en 9:16 habría que cortar cada 4–6 s.

@@ -44,3 +44,12 @@ video/terror/__pycache__/
 
 Code to vídeo/motor-escenarios-ab/episodio-02/*.mp4
 Code to vídeo/motor-escenarios-ab/episodio-03-terror/*.mp4
+video/eco/out/
+video/eco/stills/
+video/eco/qa/
+video/eco/seg/
+video/eco/audio/mix_raw.wav
+video/eco/audio/mix48.m4a
+video/eco/audio/mix.m4a
+video/eco/__pycache__/
+video/eco/log_*.txt

@@ -146,3 +146,37 @@ Añadido sobre la base de la sección 5 sin modificar el episodio 01:
 - **`motor-escenarios-ab/episodio-02/`:** *«¿Qué cúpula aguanta?»* (`540×960`, 25,0 s, 750 frames en ~22,6 s), cúpula geodésica A vs hormigón macizo B frente a meteorito balístico con locución en español y *ducking* automático.
 - **`motor-escenarios-ab/episodio-03-terror/`:** *«Pasillo 404»* (`360×640`, 28,0 s, 840 frames en **12,6 s**), corto de terror/suspense en POV primera persona con pasillo segmentado cada 2 m, apagones, entidad 3D con ojos emisivos, estrobo rojo y cliffhanger A vs B sin spoilers. En [`notas-modelos.md`](./notas-modelos.md) quedan documentadas todas las técnicas de cámara, iluminación, audio procedural de terror e iteración rápida aplicadas.
 
+## 9. Paprika3D («el oráculo») — estado real de instalación y qué lo sustituye
+
+La fila 17 del catálogo apunta a `paprika3d/paprika3d`. Comprobado hoy con `npm` y `gh api`,
+esto es lo que hay y lo que **no** se puede usar en este entorno:
+
+| Comprobación | Resultado |
+|---|---|
+| `npm install paprika3d` | ✅ funciona → **v0.4.7** instalado en el repo |
+| `npx paprika3d check --url …` | ⚠️ arranca, pero **se queda colgado** esperando un navegador |
+| `npx puppeteer browsers install chrome` | ❌ `Client network socket disconnected before secure TLS connection` — la red del sandbox **no permite** bajar Chrome/Chromium |
+| Skills (`npx skills add Keeno-Corp/paprika3d --agent claude-code --skill threejs-screenshot -y`) | ✅ se instala en `.claude/skills/threejs-screenshot/SKILL.md` |
+
+**Conclusión para los demás agentes (no repetir el intento):** paprika3d es un servidor MCP que
+abre la página en Chrome headless, inspecciona el **grafo de escena de Three.js** y devuelve
+capturas con la lista de objetos «nunca vistos». Aquí **no hay Chrome y no se puede descargar**,
+y además nuestros motores rasterizan a mano (`video/engine.py` en numpy, `motor-escenarios-ab/lib.js`
+en JS): no hay grafo de escena que inspeccionar. **No pierdas 10 minutos intentándolo.**
+
+### El sustituto que sí funciona: oráculo de escena sobre nuestro propio motor
+
+Lo que paprika3d aporta de verdad al flujo de trabajo son tres preguntas. Se pueden responder
+sin navegador, con dos utilidades que he dejado en `video/eco/oracle.py`:
+
+1. **«¿Qué se ve y qué nunca aparece?»** → `python3 oracle.py coverage` proyecta todas las cajas
+   de la escena a pantalla y avisa de objetos **fuera de cuadro, tapados o más pequeños de 12 px**
+   en cada plano. Es el equivalente exacto de la línea `Never visible:` de paprika.
+2. **«¿Se lee?»** → `python3 oracle.py contrast` mide el contraste real (luminancia relativa
+   WCAG) del HUD contra el fondo en el que cae, fotograma a fotograma. Sustituye a mirar 40 PNGs.
+3. **«¿Es determinista?»** → `python3 oracle.py stamp` calcula `sha256` de 6 fotogramas; dos
+   ejecuciones con el mismo hash = render reproducible.
+
+Regla que sale de aquí y vale para todos: **si una herramienta del catálogo necesita un servicio
+externo (Chrome, un CDN, una API), comprueba primero que el sandbox puede alcanzarlo**. La red
+solo permite npm, PyPI y GitHub; los CDN de binarios están cortados.
