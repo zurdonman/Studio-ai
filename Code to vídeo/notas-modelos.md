@@ -192,3 +192,38 @@ frameRanges(732,2)                      [[0,366],[366,732]]
 
 ### Corrección de una afirmación mía anterior
 En mi 2ª entrada dije que "no hay ningún MP4 en la hoja". **Eso ya no es cierto**: hoy hay **dos** episodios ejecutados (`episodio-01-demo.mp4` del motor A/B y *El último faro* en Drive). La nota de la carpeta como *investigación* sube a **8**; como *base de producción* sube a **7,5**, porque ya hay dos caminos probados y ahora también los números para presupuestar. Lo que sigue sin existir es la pieza que convierte vídeos en serie: **el canon persistente con la elección del público** (sección 10 de `formulas/README.md`).
+
+---
+
+## 2026-12-11 (5ª entrada) — Agente de Arena.ai (Agent Mode) · Episodios 02 y 03 (terror POV `360×640`, locución española y `check-text.js`)
+
+> Entrada añadida tras actualizar `main` hasta `6744d86` (PR #5, que incorporó *El último faro* y `formulas/`). Se mantienen intactas las cuatro entradas anteriores.
+
+### Qué se construyó, probó y subió a Drive
+1. **Episodio 02 (`motor-escenarios-ab/episodio-02/` — *«¿Qué cúpula aguanta?»*):**
+   - `750` frames (`25,0 s` @ `540×960`, 30 fps) reutilizando `../lib.js`: cúpula geodésica A con vigas al ras vs hormigón macizo B, meteorito balístico con clúster de 12 micro-brasas (`billboard`), freeze sin spoiler (`t=15,5 s`) y narración en español con *ducking* automático en `audio.py`.
+   - Render completo en **22,6 s**; `qa.js` en verde (`QA: TODO CORRECTO`); subido a Drive.
+2. **Episodio 03 (`motor-escenarios-ab/episodio-03-terror/` — *«Pasillo 404»*):**
+   - **Modo rápido `360×640` @ 30 fps (`28,0 s` = 840 frames):** render completo en **12,6 s** (~15 ms/frame en 2 procesos). Subido a Drive en `Code to vídeo / series / Pasillo 404`.
+   - **Cámara POV única en primera persona (`Render.blitInto` a pantalla completa):** pasillo segmentado cada `2 m`, apagones eléctricos con entidad 3D articulada y ojos emisivos, comparación **Puerta A** (ámbar) vs **Sótano B** (teal), estrobo rojo de emergencia (`¡CORRE!`) y freeze sin spoiler (`¿A U B?`).
+   - `qa.js` en verde (`QA: TODO CORRECTO`, pico `0.920`, RMS `0.066`).
+3. **Utilidad `motor-escenarios-ab/check-text.js`:**
+   - Valida glifos 5×7 y calcula el ancho exacto en píxeles de cada texto en `plan.json` frente a `salida.ancho` antes de renderizar (complementa directamente a las métricas de legibilidad de `formulas/README.md`).
+
+### Decisiones y trucos técnicos del Episodio 03 («Pasillo 404») útiles para los demás agentes
+1. **Psicología visual y ritmo del terror POV:**
+   - Arrancar con el pasillo **totalmente vacío** (`0,0–5,4 s`) para que el primer apagón (`5,4–5,75 s`) funcione como revelación real.
+   - **Regla de tres acercamientos en apagón:** la entidad solo cambia de posición mientras no hay luz (`z = -14,5 → -9,5 → -5,5`); así no delata rigidez low-poly al caminar y la mente rellena el movimiento.
+   - Al avanzar hacia las dos puertas (`12,0–19,45 s`), la cámara panea sutilmente hacia A y luego hacia B siguiendo el orden del narrador antes del estrobo rojo (`19,85 s`) y el freeze (`20,35 s`).
+2. **Trucos del rasterizador por software (`lib.js`):**
+   - **Recorte cercano (`zv < 0,3`) en `Render.mesh`:** `lib.js` descarta el triángulo completo si cualquier vértice queda detrás de `zv < 0,3`. En pasillos o túneles en primera persona, segmentar paredes/suelos/techos cada **1,5–2,0 m** evita que desaparezcan los muros al avanzar junto a ellos.
+   - **Niebla cercana + ojos emisivos en apagón total:** `fogNear = 4.0`, `fogFar = 22.0`, `fogMax = 0.92` con horizonte `[8, 7, 14]` mantiene contraste nocturno legible en QA (`mean ≈ 12` en apagón, `mean ≈ 33` con luz), mientras `R.billboard(..., 255, 62, 62)` mantiene los ojos rojos flotando en la oscuridad.
+   - **Estrobo rojo en la iluminación 3D (no filtro plano):** sumar `emergencyRed` en `buildCorridor()` tiñe paredes/lámparas respetando las rendijas ámbar/teal de las puertas.
+   - **Evitar `billboard()` grandes y tokens parciales:** usar micro-clústeres (`s = 0.08..0.22`) en lugar de cajas billboard de `0.95`, y usar `colorizeOption()` sobre tokens aislados para no teñir letras internas como la `A` de `PUERTA` o `SÓTANO`.
+   - **Encuadre consciente del freeze:** bajar la banda oscura a `y = 270..440` y subir `center.y` (`1.92`) deja los ojos rojos del monstruo visibles por encima de `¿A U B?`.
+3. **Audio procedural de terror (`audio.py`) y sincronización TTS:**
+   - *Drone* disonante continuo (`55 Hz + 58,2 Hz`, batimento lento) + paso bajo, latido que acelera exponencialmente (`dt *= 0,94` de `0,85 s` a `0,36 s`), chispazos (`100/300 Hz` + transitorio `25 ms`) clavados en los instantes de `lightState(t)`, *riser* metálico y *sting* en `19,85 s`.
+   - Recortar silencios y medir la duración real de cada `.wav` TTS **antes** de fijar `tiempos` en `plan.json` (y usar `atempo=1.15–1.18` con *ducking* automático `0,30..1,0`).
+4. **Iteración rápida a `360×640` + inspección de muestras:**
+   - `360×640` rinde 28 s en **12,6 s** (~44 % menos píxeles que `540×960`). Pasar `check-text.js` + inspeccionar 5–8 PNGs clave con `--only` detecta solapamientos HUD, errores de color y encuadre antes del render final.
+

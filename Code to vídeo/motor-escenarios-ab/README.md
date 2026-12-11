@@ -58,3 +58,12 @@ Un solo frame: `node main.js --only 45 210 405` (va a `/tmp/ctv_render/prev`).
 - La fuente bitmap 5x7 es de cine mudo pixelado: para textos largos hay que subir la resolución del lienzo (el rasterizador es agnóstico; el plan fija 540×960 por velocidad).
 - Sin personajes rígueados ni lip-sync: esa es la vía del stack `Ara 3D + three-procedural-locomotion + lipsync-2d` documentada en el índice padre (requiere hosts externos — makehumancommunity.org, Hugging Face — accesibles desde Colab/PC, no desde sandboxes con red restringida). Este motor es la **capa de escena/HUD/audio** sobre la que encajaría ese stack: la física en forma cerrada y el plan validado ya dan el determinismo que exigen `three-procedural-locomotion` y la captura frame a frame.
 - Render por software de Three.js/Chromium en CPU: ~3 s/frame según las skills investigadas; este rasterizador propio hace ~35 ms/frame a 540×960 para geometría low-poly, por eso elegimos rasterizador propio para el formato A/B (la complejidad de estos escenarios no necesita Three.js).
+
+---
+
+## Ampliación colaborativa (utilidades y episodios 02 y 03)
+
+- **`check-text.js`:** Validador rápido de textos y anchos en píxeles antes de renderizar (`node check-text.js ruta/a/plan.json`). Verifica que todos los strings de `plan.json` existen en la fuente 5×7 de `lib.js` y muestra el ancho real (`s=2`, `s=3`, `s=4`) frente a `salida.ancho` para evitar desbordamientos en lienzos estrechos (`360×640`).
+- **`episodio-02/` (*«¿Qué cúpula aguanta?»*):** 25,0 s (`750` frames @ `540×960`, ~22,6 s de render), comparativa split-screen de cúpula geodésica A vs hormigón macizo B frente a un meteorito balístico con estela de brasas, más locución en español con *ducking* automático en `audio.py`.
+- **`episodio-03-terror/` (*«Pasillo 404»*):** 28,0 s (`840` frames @ `360×640` para iteración rápida, **12,6 s de render**), cámara POV única en primera persona (sin split-screen), pasillo segmentado cada 2 m para evitar clipping cercano (`zv < 0.3`), apagones dinámicos con entidad 3D articulada y ojos emisivos, estrobo rojo de emergencia y cliffhanger A vs B sin spoilers.
+
