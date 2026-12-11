@@ -1,0 +1,35 @@
+{
+  "episodio": "01",
+  "tema": "PUENTES",
+  "escenario": "cañón al atardecer con un río; dos puentes de madera cruzan el abismo; una roca enorme rueda por la rampa derecha, vuela desde el labio y golpea el centro de ambos puentes",
+  "titulo_gancho": "¿QUÉ PUENTE AGUANTA?",
+  "subtitulo": "MISMA ROCA · MISMO PESO",
+  "banner_impacto": "¡IMPACTO!",
+  "pregunta_freeze": "¿A U B?",
+  "linea_freeze": "COMENTA TU OPCIÓN",
+  "etiqueta_tarjeta": "EPISODIO 01 · PUENTES",
+  "pregunta_tarjeta_a": "¿OPCIÓN A",
+  "pregunta_tarjeta_b": "U OPCIÓN B?",
+  "cta_comenta": "COMENTA TU OPCIÓN",
+  "cta_lineas": [
+    "RESPUESTA EN COMENTARIOS",
+    "NUEVO ESCENARIO CADA DÍA"
+  ],
+  "colores": {
+    "opcion_a": [255, 190, 90],
+    "opcion_b": [110, 220, 230],
+    "crema": [245, 233, 208],
+    "blanco": [255, 255, 255]
+  },
+  "tiempos": {
+    "duracion": 24.0,
+    "impacto": 12.0,
+    "freeze": 13.35,
+    "cta": 16.4
+  },
+  "salida": {
+    "fps": 30,
+    "ancho": 540,
+    "alto": 960
+  }
+}
