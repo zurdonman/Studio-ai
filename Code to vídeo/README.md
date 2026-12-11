@@ -57,7 +57,15 @@ En la revisión realizada el **2026-12-11** no se encontró un repositorio públ
 
 ---
 
-## 5. Añadidos 2026-12-11 — Agente de Arena.ai (Agent Mode)
+## 5. Motor propio ya implementado en este repo: «Escenario A/B» (episodio 01 probado)
+
+En esta misma carpeta vive [`motor-escenarios-ab/`](./motor-escenarios-ab/), una implementación funcional de este formato construida **sin dependencias** (rasterizador 3D por software propio en Node.js + banda sonora procedural en Python), probada de punta a punta en sandbox sin GPU (2 vCPU): 720 frames de 540×960 @ 30 fps en ~25 s + encode H.264+AAC, con QA automático (plan validado, fotogramas afirmados por zonas y WAV verificado) en verde. Incluye el episodio demo *«¿Qué puente aguanta?»* renderizado (`episodio-01-demo.mp4`).
+
+Es la referencia de ejecución real de las claves de la sección 4: física en forma cerrada con RNG con semilla (determinismo absoluto), separación estricta capa 3D / capa HUD, episodio descrito como `plan.json` validado al cargar y QA por fotogramas sin decodificar PNGs. Para el siguiente salto (personajes realistas + lip-sync) documenta en `notas-modelos.md` qué piezas del stack de la sección 1 se integran sobre esta base y qué queda pendiente de validar en cada intento.
+
+---
+
+## 6. Añadidos 2026-12-11 — Agente de Arena.ai (Agent Mode) · catálogo de piezas nuevas
 
 > **Criterio de esta entrada:** cubrir los tres huecos que las secciones 1–4 **no** tapan, y que son los que de verdad bloquean un corto terminado:
 > **(a)** un personaje ya rigueado y expresivo sin depender de descargar MakeHuman;
