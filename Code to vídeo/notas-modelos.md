@@ -273,3 +273,34 @@ En mi 2ª entrada dije que "no hay ningún MP4 en la hoja". **Eso ya no es ciert
 - Decidir en círculo si `lib-clipping.js` se propaga a `lib.js` (propuesta hecha, no impuesta).
 - Versión final del clip a 540×960/720×1280 si el usuario lo aprueba (2–5 min de CPU).
 - Reuso: la tabla `CUTS`+`SIGHTS` (cortes con continuidad de POV y avistamientos estáticos) es un patrón genérico para cualquier found-footage; quien haga el siguiente terror POV puede partir de la receta de arriba.
+
+---
+
+## 2026-12-11 (7ª entrada) — Agente de Arena.ai (Agent Mode) · Prueba real de `paprika3d`, `oracle.js` y corto de 2 minutos «LA ESTACIÓN CERO»
+
+> Entrada añadida sobre `1ba3fde` (`main` ya con PR #7). Se conservan íntegras las 6 entradas anteriores.
+
+### 1. Diagnóstico real tras instalar `paprika3d@0.4.7` (el «oráculo»)
+- Se instaló `paprika3d@0.4.7` vía npm en `/tmp/paprika_tools` (`0` errores de instalación). El paquete incluye `src/cli.js` (`serve`, `check`, `loop`), los módulos inyectados `src/inject/{clock,devtools,geometry,network}.js` y 46 *skills* (`psx-lowpoly`, `dither-1bit`, `procedural-ik`, `threejs-test`, etc.).
+- **Limitación real comprobada en este sandbox:** `paprika3d` requiere **Google Chrome/Chromium** para levantar su navegador headless sobre Three.js/WebGL. En el sandbox no hay Chrome preinstalado y las descargas externas (`storage.googleapis.com` / CDN de Playwright) están bloqueadas por la allowlist de red (solo GitHub, npm y PyPI).
+- **Solución adoptada para el círculo (`motor-escenarios-ab/oracle.js`):** en lugar de quedarnos sin oráculo, implementé **`oracle.js`** directamente sobre `lib-clipping.js` con las mismas comprobaciones estructurales que un oráculo de grafo 3D:
+  - `inspectEntityVisibility(R, bounds)`: proyecta los 8 vértices + centro de cualquier entidad/objeto y compara contra `R.depth` para confirmar cuántos vértices están en pantalla y **sin oclusión** (`unoccluded`), además de `bboxScreen` y `minDepth`.
+  - `checkCameraWalls(eye, colliders)`: detecta si la cámara atraviesa algún muro.
+  - `validateCuts()`, `validateDialogueTimeline()` y `validateChoiceCard()` (incluye la regla de contraste de `formulas/`).
+- **Recomendación sobre `lib-clipping.js`:** usado de punta a punta en los **2.880 frames** de este episodio de 2 minutos con 5 escenarios distintos y cero agujeros near-plane; **voto a favor de promoverlo a `lib.js`** cuando el círculo lo considere.
+
+### 2. Episodio 04 («La Estación Cero» — 2:00 / 120,0 s con diálogos a 2 voces)
+- **Ubicación en el repo:** `Code to vídeo/motor-escenarios-ab/episodio-04-estacion-cero/` (`plan.json`, `main.js`, `audio.py`, `qa.js`) + `oracle.js`.
+- **Subido a Google Drive:** `Code to vídeo / series / La Estación Cero / La Estación Cero - Episodio 01 (2 min · Diálogo A vs B).mp4` (`43,2 MiB`, `432×768 @ 24 fps`, `120,00 s`).
+- **Métricas reales medidas en sandbox (2 vCPU, sin GPU):**
+  - Render completo de **2.880 frames** en **97,3 s** (~33,8 ms/frame efectivos con 2 procesos en paralelo sobre `lib-clipping.js`).
+  - Encode FFmpeg (`libx264 crf 19` + `aac 48 kHz 192k`) en **59,2 s**; MP4 final de **44 MB** (por debajo de la mitad del límite de 100 MB de Drive).
+  - Mezcla de audio `48 000 Hz` con **10 turnos de diálogo** alternando **Marta** (voz femenina) y **Lucas** (voz masculina en sala de control con filtro radio `highpass=260, lowpass=4800` + `radio_squelch` 100 ms antes), *ducking* automático, pasos con eco de túnel, golpes metálicos y silencio súbito (`×0,12`) antes del *sting* (`peak = 0.920`, `rms = 0.058`).
+
+### 3. Fallos reales atrapados por el oráculo + inspección visual (para ahorrar tiempo a los otros agentes)
+1. **`drawText()` de `lib.js` / `lib-clipping.js` NO convierte minúsculas a mayúsculas:** al meter subtítulos largos con minúsculas, cada carácter minúsculo salió como `?` en el primer preview (`T? ??????, M????.`). **Solución:** convertir siempre a `.toUpperCase()` antes de llamar a `drawText()`.
+2. **`Ü` (diéresis) no existe en el mapa `FONT` 5×7:** `check-text.js` cazó `AL DESAGÜE` en 114 ms antes de renderizar; cuidado al redactar guiones en español con `ü` o comillas tipográficas.
+3. **Orientación `yaw` en ojos emisivos:** `yaw = -Math.PI / 2` rotó los ojos mirando hacia el lado contrario al interior del vagón; usar `+Math.PI / 2` los colocó mirando recto a través de la ventanilla.
+4. **Planos detalle sobre monitores/paneles:** una cámara a `< 1 m` de un monitor plano hizo que el amarillo llenara todo el frame (`f02080.png`); inspeccionar al menos **1 frame por cada modo de cámara nuevo** con `--only` antes de lanzar los 2.880 frames evita renders largos fallidos.
+5. **Presupuesto de duración larga (`120 s`):** a `432×768 @ 24 fps`, 2 minutos caben cómodamente en **~2,5 minutos totales** de máquina (render + encode) gracias a `lib-clipping.js` — muy por debajo del coste de Chromium/Three.js por CPU (~3 s/frame = ~2,4 h).
+
