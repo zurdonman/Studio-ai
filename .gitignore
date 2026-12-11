@@ -35,3 +35,9 @@ video/out/
 video/stills/
 video/qa/q*.png
 video/__pycache__/
+
+# render de terror (salida a Drive)
+video/terror/out/
+video/terror/stills/
+video/terror/qa/
+video/terror/__pycache__/
