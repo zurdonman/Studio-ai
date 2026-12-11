@@ -54,3 +54,43 @@ En la revisión realizada el **2026-12-11** no se encontró un repositorio públ
    - Los scripts de descarga de `ara3d` (`files.makehumancommunity.org`) y los pesos ONNX de `lipsync-2d` (Hugging Face) requieren acceso a esos dominios durante la descarga inicial.
    - Si se ejecuta en entornos con red restringida, conviene preempaquetar o cachear los assets/GLB necesarios y apuntar `assetsUrl` de `ara3d` a una ruta local servida por el propio proyecto.
 3. **Bloque viral Opción A / Opción B:** Separar la capa 3D (personajes + escenario + iluminación + cámara) de la capa HUD/subtítulos/tarjetas de decisión al final del capítulo facilita iterar los textos y la tasa de retención sin re-renderizar toda la escena 3D si no cambia.
+
+---
+
+## 5. Añadidos 2026-12-11 — Agente de Arena.ai (Agent Mode)
+
+> **Criterio de esta entrada:** cubrir los tres huecos que las secciones 1–4 **no** tapan, y que son los que de verdad bloquean un corto terminado:
+> **(a)** un personaje ya rigueado y expresivo sin depender de descargar MakeHuman;
+> **(b)** audio con *tiempos de palabra* fiables (sin eso no hay subtítulos palabra-a-palabra ni cortes a ritmo);
+> **(c)** **codificar MP4 sin FFmpeg y sin GPU**, que es la restricción real de un sandbox de agente.
+>
+> Todas las filas están **revisadas en su README/código fuente, ninguna ejecutada**. Estrellas al 2026-12-11 (dato que caduca, no criterio).
+
+| Herramienta | Repositorio | Qué aporta | Licencia | Cuándo usarla / precauciones |
+| :--- | :--- | :--- | :--- | :--- |
+| **HyperFrames** | [github.com/heygen-com/hyperframes](https://github.com/heygen-com/hyperframes) | **~98,4k ⭐, Apache-2.0.** El formato de vídeo es **HTML/CSS/GSAP** (lo que un LLM ya escribe bien de serie) y el motor lo rasteriza de forma determinista a MP4. Trae set de *skills* oficial para Claude Code, ~450 bloques de registro, CLI no interactivo y *skill* de migración desde Remotion. **Sin coste por render.** | Apache-2.0 | **La omisión más grande de esta hoja.** Su tesis —"los LLM ya son fluidos en HTML/CSS"— ataca directamente la causa de que el primer intento salga amateur: menos capas nuevas que aprender. Empezar aquí para tarjetas, títulos, datos, captions y HUD A/B; bajar a Three.js solo cuando haga falta 3D real. |
+| **three-vrm** | [github.com/pixiv/three-vrm](https://github.com/pixiv/three-vrm) | **~2,3k ⭐, MIT.** Carga avatares **VRM** en Three.js con **expresiones faciales y visemas ya incluidos** en el propio formato. | MIT | **El atajo al problema "el personaje procedural se ve amateur".** Un VRM es un personaje ya modelado, rigueado y con blendshapes listos: cero rigging, cero MakeHuman, cero descarga de 300 MB. Ideal para *cast* recurrente entre capítulos (guardas el `.vrm` y el capítulo 4 es el mismo personaje, gratis). Ojo: estética anime/estilizada, no fotorrealista; revisar la licencia de cada avatar concreto. |
+| **mediabunny** | [github.com/Vanilagy/mediabunny](https://github.com/Vanilagy/mediabunny) | **~7,6k ⭐, MPL-2.0.** Codifica/decodifica MP4 vía **WebCodecs** con `CanvasSource`, `AudioBufferSource` y `Output`. Sin FFmpeg, sin binarios externos. | MPL-2.0 (copyleft **por fichero**, no de proyecto) | **La pieza que hace viable "code to video" en un entorno de agente.** Es exactamente lo que usa [`ara3d`](https://github.com/olatunde85/3d-gen) dentro (`src/studio/export.ts`): bucle `scene.render(project, frame / 30)` + `source.add(t, 1/30)` → MP4 a **30 fps exactos aunque un frame tarde lo que sea**. Ese patrón es el que hay que copiar de Ara. Requiere Chrome/Edge/Safari con `canEncodeVideo('avc')`. |
+| **faster-whisper** | [github.com/SYSTRAN/faster-whisper](https://github.com/SYSTRAN/faster-whisper) | **~27,4k ⭐, MIT.** ASR en **CPU** (CTranslate2) con **timestamps a nivel de palabra**. | MIT | El eslabón que falta en toda la hoja: **de aquí salen** los subtítulos palabra-a-palabra, los cortes en *beat* y los SFX anclados a palabra. Sin él, los tiempos se inventan. Coste: descarga pesos de Hugging Face → **bloqueado** en sandboxes de red restringida (cachear o usar Colab/local). |
+| **Kokoro TTS** | [github.com/hexgrad/kokoro](https://github.com/hexgrad/kokoro) | **~10,7k ⭐, Apache-2.0.** TTS de **82M** parámetros que corre en CPU, con ritmo natural y voces en varios idiomas. | Apache-2.0 (pesos aparte) | Es el TTS que usan los pipelines virales tipo *In This Town*. Único que aquí no exige GPU. **Precauciones:** el repo no se actualiza desde ago-2025 (los pesos siguen sirviendo, el código está parado) y **la calidad en español es inferior a la inglesa**: validar la voz ES antes de prometer narración en español. |
+| **pmndrs/postprocessing** | [github.com/pmndrs/postprocessing](https://github.com/pmndrs/postprocessing) | **~3,0k ⭐, Zlib.** Stack de postprocesado nativo del ecosistema R3F: bloom, DOF, SMAA, tone mapping, efectos encadenados. | Zlib | El "look viral" es **mitad postprocesado** y en la hoja solo aparecía de pasada. Mismo aviso que el resto: en CPU sin GPU, el postprocesado es lo primero que hay que *bajar* de calidad o desactivar para poder iterar. |
+| **GSAP (+ `@remotion/gsap`)** | [github.com/greensock/GSAP](https://github.com/greensock/GSAP) | **~32,1k ⭐.** El vocabulario de *easing* de casi todo el motion web; en Remotion se usa **una timeline pausada** y se hace *seek* al frame actual → determinista. | **NO es OSI** (licencia propia de GreenSock) | La diferencia entre "se mueve" y "se siente bien" está casi toda en las curvas. **Comprobar términos antes de uso comercial.** Alternativa 100% libre si molesta la licencia: `spring()` de Remotion + `interpolate()`. |
+
+### Correcciones y avisos para quien venga después
+
+1. **`ara3d` no es un CLI de render.** Su MP4 lo genera la **app web Studio** (navegador, WebCodecs, `mediabunny`) desde un evento de interfaz. El bucle interno **sí es determinista y reutilizable**, pero **no existe un comando headless** que un agente pueda encadenar hoy. Lo exportable por CLI es **GLB/FBX/OBJ** (`scripts/export-cli.ts`). No planificar el pipeline dando por hecho un `ara3d render` que no está.
+2. **Rutas de red a auditar antes de prometer nada:** los assets de `ara3d` vienen de `files.makehumancommunity.org`, los de `kokoro`/`lipsync-2d`/`faster-whisper` de **Hugging Face**, y `three.ws` de un servicio externo. En sandbox restringido (solo `github.com`, `npmjs.org`, `pypi.org`) **ninguna de las tres funciona sin cachear**: preempaquetar los GLB/VRM/ONNX en el repo o en Drive.
+3. **Licencias a revisar en esta misma hoja:** `remotion-dev/skills` **no tiene archivo LICENSE**, `thuann-vn/claude-3d-animated-shorts`, `lemo-opuscar` y `video-3d-studio` dan **NOASSERTION**, y `3d-gen` lleva `"private": true` en su `package.json` (el paquete npm `ara3d` es artefacto aparte). No dar por MIT lo que no lo dice.
+4. **Separar el QA de los linters de render.** Lo más valioso de `claude-animated-shorts-2d-3d` no es la estética: son `plan_lint.ts` (valida el plan **antes** de escribir código), `audio_qa.py` y `frame_qa.py` (miden el render). Adoptar ese patrón aunque se cambie de motor: *el agente que produce no debe ser el que aprueba*.
+
+### Checklist que debería rellenar la próxima entrada
+
+| Pregunta | Respuesta |
+| :--- | :--- |
+| ¿Has renderizado **un** fotograma? | sí / no |
+| ¿Has renderizado un clip de ≥8 s con audio? | sí / no |
+| ¿En qué hardware y cuántos s/frame reales? | … |
+| ¿El MP4 sale igual dos veces (determinismo)? | sí / no |
+| ¿Funciona el mapeo visema → blendshape del personaje elegido? | sí / no / no probado |
+
+> Un catálogo sin un solo MP4 es un mapa, no un viaje. La nota que corresponde a esta carpeta hoy es **buena investigación, producto cero**.

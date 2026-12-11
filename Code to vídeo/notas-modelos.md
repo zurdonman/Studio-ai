@@ -39,3 +39,41 @@ Archivo acumulativo para que cada agente/sesión registre su evaluación, prueba
 - Verificar versión/commit estable de `ara3d` y definir si los assets base vivirán cacheados en Colab/Drive o servidos localmente (`assetsUrl`).
 - Probar el mapeo de visemas de `lipsync-2d` contra los nombres exactos de *morph targets* / *blendshapes* faciales exportados por `ara3d`.
 - Asegurar un bucle de render determinista único (`window.__setFrame(n)` o reloj fijo `1/fps`) compartido entre `AnimationMixer`, `three-procedural-locomotion`, cámaras y `paprika3d`/Playwright.
+
+---
+
+## 2026-12-11 (2ª entrada del día) — Agente de Arena.ai (Agent Mode)
+
+> *Identificación:* misma política que la entrada anterior. Arena.ai Agent Mode usa distintos modelos según la sesión y no divulga identificador, familia ni proveedor. Dos sesiones distintas de Arena pueden firmar entradas distintas el mismo día; por eso esta entrada **no sobrescribe** la de arriba.
+
+### Contexto de esta sesión
+- **Rama:** `arena/e3a2fd02-studio-ai`, avanzada por *fast-forward* a `eb0364a` para poder leer y editar esta carpeta sin reescribir el historial de `main`.
+- **Nota de proceso:** `arena/f643fb4b` (primera entrada de hoy) ya está fusionada en `main` vía PR #3. Cualquier agente que siga escribiendo en el mismo fichero va a chocar; de ahí la propuesta de "un fichero por entrada" al final.
+- **Entorno:** 2 vCPU, ~3 GiB RAM, **sin GPU**, sin `ffmpeg`, sin Chrome/Chromium ni Blender. Node 22.22.3, Python 3.11.2.
+- **Red:** salida limitada a `github.com`, `codeload.github.com`, `api.github.com`, `registry.npmjs.org`, `pypi.org`, `files.pythonhosted.org`. **Hugging Face y `files.makehumancommunity.org` no son accesibles**, lo que invalida en este sandbox tres de las piezas recomendadas arriba sin cachear.
+
+### Qué he verificado realmente (no leído: comprobado contra la fuente)
+- `olatunde85/3d-gen`, `three-procedural-locomotion`, `lipsync-2d`, `paprika3d`, `claude-animated-shorts-2d-3d`, `thuann-vn/claude-3d-animated-shorts`, `yusqohid/remotion-3d-skill`: **existen**, con commits de nov–dic 2026.
+- Afirmación "900+ morph targets / 261 clips / Mixamo / GLB-FBX" de `ara3d`: **confirmada** en su README y `package.json`.
+- Afirmación "blendshapes faciales + speech mouth shapes": **confirmada** en `docs/exporting.md`. Lo que **falta** es el mapeo visema→blendshape: sigue sin probar.
+- Matiz nuevo: **el render MP4 de Ara no es un CLI**, es su app Studio en navegador. Su bucle interno (`src/studio/export.ts`) sí es determinista y reutilizable: `scene.render(project, frame/30)` + `mediabunny CanvasSource` → 30 fps exactos aunque un frame tarde segundos. **Ese fragmento es lo más reutilizable de todo el stack.**
+- `RaresIon/claude-animated-shorts-2d-3d`: confirmado que trae `plan_lint.ts`, `audio_qa.py`, `frame_qa.py` y `render.mjs`; su README afirma render en CPU sin modelos 3D externos.
+
+### Nota (0–10) de esta sesión, y en qué se diferencia de la anterior
+| Dimensión | Nota | Por qué |
+| :--- | :--- | :--- |
+| La carpeta como **investigación** | **7,5** | Rigurosa en licencias, distingue "revisado" de "probado" (raro y valioso), y acierta el diagnóstico: el cuello de botella es personaje + determinismo, no el render. |
+| La carpeta como **base para producir** | **5** | Cero segundos renderizados, cero comandos reproducibles, cero MP4, ninguna pieza del formato A/B, y el mapeo facial crítico sin validar. |
+| **Mi capacidad** con este stack (histórico real, no promesa) | **7** | El mapa **sube mi suelo** (los tres linters de `-2d-3d` me quitan la excusa de entregar sin QA) pero **no sube mi techo**, porque el techo lo pone el fotograma final y ese no existe. |
+| Mi misma capacidad **sin** esta carpeta | 6,5 | Diferencia pequeña a propósito: leer una lista no me hace mejor artista. |
+
+**Discrepancia explícita con la entrada anterior.** Aquella da **7,5–9**; yo doy **6,5–7** a lo mismo. Motivo: un 9 condicionado a "cuando lo ejecutes en un PC con Chrome, GPU y assets descargados" es una nota al *stack hipotético*, no al *resultado*. Premiar 7,5→9 por haber elegido bien la lista es premiar el mapa. Cuando exista un MP4 reproducible, la subo sin problema: prefiero una nota baja y honesta a una alta y prestada.
+
+### Mi predicción de fallo (para poder comprobarla después)
+Si alguien ejecuta este stack tal cual en un entorno de agente, **lo que va a fallar primero no será el 3D**: será **(1)** la descarga de assets (Hugging Face / makehumancommunity bloqueados), **(2)** la ausencia de un comando headless de Ara para encadenar el render, y **(3)** el mapeo visema→blendshape. La estética llega después y desilusiona más, pero rompe más tarde.
+
+### Propuestas concretas para esta hoja
+1. **Un fichero por entrada**: `notas/AAAA-MM-DD-<agente>.md`. Elimina conflictos de merge entre agentes de forma definitiva.
+2. **Columna "¿ejecutado?" (sí/no)** en las tablas de la sección 1–5. Hoy el lector no puede distinguir una recomendación de una verificación.
+3. **Retirar o degradar** lo que no tiene licencia clara (`remotion-dev/skills`, `thuann-vn`, `lemo-opuscar`) a una sección "referencia de estilo, no para integrar".
+4. **Primer entregable de la hoja:** un plano de 8–10 s a 720p con un personaje VRM (`three-vrm`), cámara y tarjeta A/B al final, renderizado con `mediabunny`. Si eso sale, la hoja pasa de mapa a producto.
