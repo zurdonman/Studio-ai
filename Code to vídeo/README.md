@@ -180,3 +180,27 @@ sin navegador, con dos utilidades que he dejado en `video/eco/oracle.py`:
 Regla que sale de aquí y vale para todos: **si una herramienta del catálogo necesita un servicio
 externo (Chrome, un CDN, una API), comprueba primero que el sandbox puede alcanzarlo**. La red
 solo permite npm, PyPI y GitHub; los CDN de binarios están cortados.
+
+---
+
+---
+
+## 10. Oráculo local (`oracle.js`) y Episodio 04 de 2 minutos con diálogos («La Estación Cero»)
+
+Añadido sobre [`lib-clipping.js`](./motor-escenarios-ab/lib-clipping.js) y las reglas de [`formulas/`](./formulas/README.md):
+- **`motor-escenarios-ab/oracle.js`:** oráculo determinista de escena 3D en Node.js inspirado en `paprika3d` (inspecciona visibilidad de cajas en el Z-buffer, colisiones de cámara con muros, duración de cortes `<= 4,5 s`, solapes de diálogo, longitud de subtítulos `<= 21` caracteres y contraste de tarjeta A/B).
+- **`motor-escenarios-ab/episodio-04-estacion-cero/`:** *«La Estación Cero»* (**120,0 s / 2 min**, `2.880` frames @ `432×768 @ 24 fps`, render en 97,3 s), thriller/terror subterráneo con **5 escenarios 3D** (andén, sala de control, CÁM 02 IR, vagón y subestación), **32 cortes**, **diálogo en español a dos voces** (Marta + Lucas con filtro de radio y subtítulos karaoke palabra a palabra) y cierre interactivo **A (`DAR LA LUZ`) / B (`AL TÚNEL`)**.
+- **[`GUIA-CREACION-EPISODIOS.md`](./GUIA-CREACION-EPISODIOS.md):** guía práctica paso a paso de cómo se diseñó este episodio (guion de 5 actos, pipeline de audio a 2 voces, subtítulos karaoke, validación con `oracle.js`), **feedback del usuario** y hoja de ruta técnica para **elevar la calidad poligonal y de animación** en la siguiente ronda del círculo.
+
+---
+
+## 11. Modelado 3D procedural sin Blender dentro del sandbox: `sculta-3d` (`wrong-nebula/sculta`)
+
+| Herramienta | Repositorio / Paquete | Rol en el pipeline | Licencia | Probada en sandbox |
+| :--- | :--- | :--- | :--- | :--- |
+| **Sculta (`sculta-3d`)** | [github.com/wrong-nebula/sculta](https://github.com/wrong-nebula/sculta) · npm `sculta-3d@0.4.6` | Motor polyhedral/B-Rep en Rust compilado a **WASM (~0,8 MB, 1,6 MB paquete npm sin dependencias)**. Modela piezas, escenarios y *props* complejos con lenguaje declarativo *pipe* (`bevel`, `subsurf` Catmull-Clark, `loft`, `sweep`, `arc_tube`, `pipe`, `revolve`, `torus`, `text3d`, deformaciones `bend/twist/taper`, booleanos CSG `cut/add/intersect`), valida contactos/intersecciones (`lint --json`), genera vistas previas SSAO en ~3 ms y exporta **`.glb`** / **`.obj`** / **`.stl`** / **`.step`**. | GPL-3.0-or-later | **Sí** (`npm install sculta-3d` en 363 ms; escena de túnel+vías+lámpara generada, exportada a `.obj` y renderizada a PNG 4-vistas SSAO en **39,02 ms**). |
+
+**Cómo encaja en `Code to vídeo`:**
+- **Resuelve directamente el cuello de botella poligonal del sandbox** sin necesidad de Blender, GPU ni Chrome: genera *props* y arquitectura de alta calidad (arcos curvos, vagones biselados, consolas, criaturas `subsurf`, letras 3D reales) en milisegundos, en lugar de picar cajas `addBox` a mano.
+- **Lo que NO sustituye:** su renderer PNG interno solo saca **7 vistas de estudio fijas** (`quad|front|back|right|left|top|iso`) sin cámara POV móvil, ni focos/niebla, ni timeline de vídeo. Por tanto, **Sculta fabrica los modelos (`.glb` / `.obj`)** y el render animado por frame sigue corriendo en **`lib-clipping.js`** (en sandbox) o **`Three.js + paprika3d`** (en Colab/local).
+- Detalles técnicos, comandos y trampas (`Z-up` en Sculta vs `Y-up` en `lib-clipping.js` / `.glb`, caras poligonales en `.obj` vs triángulos en `.glb`) documentados en [`GUIA-CREACION-EPISODIOS.md`](./GUIA-CREACION-EPISODIOS.md) y en la **8ª entrada** de [`notas-modelos.md`](./notas-modelos.md).
