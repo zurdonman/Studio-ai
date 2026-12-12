@@ -71,8 +71,10 @@ function readAccessor(gltf, bin, accIdx) {
   return out;
 }
 
-function loadGLB(filePath) {
+function loadGLB(filePath, opts = {}) {
   const buf = fs.readFileSync(filePath);
+  const colorMap = opts.colorMap || {};
+  const linearToSrgb = (c) => Math.round(Math.pow(Math.max(0, Math.min(1, c)), 1 / 2.2) * 255);
   if (buf.readUInt32LE(0) !== 0x46546C67) throw new Error('No es GLB valido: ' + filePath);
   let off = 12;
   let gltf = null;
@@ -113,9 +115,10 @@ function loadGLB(filePath) {
         const cf = mat?.pbrMetallicRoughness?.baseColorFactor || [0.72, 0.75, 0.80, 1];
         const ef = mat?.emissiveFactor || [0, 0, 0];
         if (ef[0] + ef[1] + ef[2] > 0.05) isEmissive = true;
-        const r = Math.round(Math.min(1, cf[0]) * 255);
-        const g = Math.round(Math.min(1, cf[1]) * 255);
-        const b = Math.round(Math.min(1, cf[2]) * 255);
+        const mapped = mat?.name && colorMap[mat.name];
+        const r = mapped ? mapped[0] : linearToSrgb(cf[0]);
+        const g = mapped ? mapped[1] : linearToSrgb(cf[1]);
+        const b = mapped ? mapped[2] : linearToSrgb(cf[2]);
 
         const nTris = idx ? Math.floor(idx.length / 3) : Math.floor(pos.length / 9);
         const xf = (vi, outArr, o) => {

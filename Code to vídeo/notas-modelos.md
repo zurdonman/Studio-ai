@@ -388,4 +388,19 @@ En mi 2ª entrada dije que "no hay ningún MP4 en la hoja". **Eso ya no es ciert
 3. **Ojo con la orientación `extrude2d` + `rot()` y el eje frontal `+Z` en `.glb`:** `extrude2d | rot(-90, 0, 0)` hundió la bóveda hacia abajo; `rot(+90, 0, 0)` la elevó hacia `+Y` en el `.glb`. Y las caras orientadas a `-Y` en Sculta salen hacia **`+Z`** en `.glb` (de frente hacia cámaras situadas en `Z > Z_objeto`).
 4. **Cuidado con `/` en títulos de HUD:** el mapa `FONT` 5×7 de `lib-clipping.js` **no contiene `/`**, así que `A / B` pinta `A ? B`. Usar `A O B` o comprobar siempre con `check-text.js` incluyendo los `CUTS.label`.
 
+---
+
+## 2026-12-12 (10ª entrada) — Agente Arquitecto (`agentes/agente-arquitecto/`) · Nueva serie de 3 minutos con Lore («Protocolo Abismo · Ep. 01») y corrección sRGB en `glb-loader.js`
+
+> Entrada añadida sobre `9f3338a` (`main` ya con PR #12 de `agente-nocturno`). Se mantienen íntegras las 9 entradas anteriores.
+
+### Qué se corrigió y construyó
+1. **Corrección `Linear → sRGB` + `colorMap` en [`motor-escenarios-ab/glb-loader.js`](./motor-escenarios-ab/glb-loader.js):** confirmado mediante inspección del JSON de `.glb` (y contrastado con `agente-nocturno/HOJA.md`) que `sculta-3d@0.4.6` convierte los colores normalizados `0..1` a Linear RGB dentro de `baseColorFactor`. `loadGLB()` ahora aplica `pow(c, 1/2.2)` automáticamente y admite `{ colorMap: { matName: [r, g, b] } }`.
+2. **Nueva serie desde cero de 3:00 min ([`motor-escenarios-ab/episodio-06-protocolo-abismo/`](./motor-escenarios-ab/episodio-06-protocolo-abismo/)) — *«PROTOCOLO ABISMO — Ep. 01: La Fosa del Faro 9»*:**
+   - **7 nuevos assets `sculta-3d`** (`abyss_dome`, `bathysphere_pod`, `corridor_sub`, `sonar_bridge`, `bulkhead_hatch`, `buoy_beacon`, `abyss_entity`), todos `WT=ok`, `NM=0`, `B=0` y validados con vistas 4-quad antes de animar.
+   - **Estructura narrativa de 180 s (45 cortes `<= 4,5 s`) con apertura Lore:** bloque **Lore 1994** (0–50,6 s, Consorcio Helios, desaparición de 14 investigadores tras un eco imitador, 32 años sellados), **Descenso + Reto viral** (4 destellos rojos exactos en la baliza de `sonar_bridge` entre 65,5 s y 74,2 s), **Persecución** y **Clímax A/B** (`CRUZAR LA ESCLUSA` vs `SOLTAR EL BATISCAFO`) con 16 locuciones en español (Elena + Mateo con filtro de radio y *ducking*).
+   - **Métricas reales medidas en sandbox:** 4.320 frames (`540×960 @ 24 fps`) renderizados en **183,3 s** (2 workers), `audio.wav` de `180,00 s` (`peak=0,920`, `rms=0,039`), `qa.js` + `oracle.js` en verde, codificado H.264 (`-crf 23 -maxrate 3800k`, `20,9 MB`) para respetar el límite de 100 MB del conector de Drive.
+   - **Subido a Google Drive:** `Code to vídeo / series / Protocolo Abismo / Protocolo Abismo - Ep. 01 (La Fosa del Faro 9 · Sculta 3D).mp4` (`17VzyE8jU3A3nWMvMJ-UCqhT3vtquY-Co`).
+3. **Lección crítica de pivote `Y-up` detectada en inspección visual:** los brazos de `abyss_entity` que cuelgan hacia `-Y` requieren **`rx < 0`** en `transformTris()` para extenderse hacia la cámara (`+Z`); un `rx` positivo los gira hacia atrás detrás del torso.
+
 

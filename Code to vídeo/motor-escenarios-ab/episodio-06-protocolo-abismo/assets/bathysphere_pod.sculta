@@ -1,0 +1,18 @@
+# Asset 02: Batiscafo de descenso de Elena (cuerpo + helice animable)
+hull = sphere(0.95, segs=14) | scale(0.95, 1.28, 0.92) | mat("sub_yellow", color=(0.86, 0.62, 0.16))
+collar = cyl(0.48, 0.30, segs=14) | move(0, 0, 0.85) | mat("steel_dark", color=(0.26, 0.30, 0.36))
+viewport_ring = torus(0.42, 0.06, segs=16) | rot(90, 0, 0) | move(0, -1.16, 0.02) | mat("brass", color=(0.68, 0.54, 0.26))
+viewport_glass = sphere(0.37, segs=12) | scale(1, 0.35, 1) | move(0, -1.14, 0.02) | mat("glass_cyan", color=(0.45, 0.86, 0.95), emissive=(0.3, 0.7, 0.85))
+
+# Patines y focos frontales
+_skid_l = tube(bezier([(-0.62, -0.75, -0.96), (-0.62, 0.75, -0.96)], segs=4), r=0.055, segs=8) | add(cyl(0.045, 0.38, segs=8) | move(-0.62, -0.45, -0.78)) | add(cyl(0.045, 0.38, segs=8) | move(-0.62, 0.45, -0.78))
+_skid_r = tube(bezier([(0.62, -0.75, -0.96), (0.62, 0.75, -0.96)], segs=4), r=0.055, segs=8) | add(cyl(0.045, 0.38, segs=8) | move(0.62, -0.45, -0.78)) | add(cyl(0.045, 0.38, segs=8) | move(0.62, 0.45, -0.78))
+skids = (_skid_l | add(_skid_r)) | mat("steel_dark", color=(0.24, 0.28, 0.34))
+
+spot_shells = (cone(0.11, 0.06, 0.16, segs=10) | rot(-90, 0, 0) | move(-0.52, -0.95, 0.32)) | add(cone(0.11, 0.06, 0.16, segs=10) | rot(-90, 0, 0) | move(0.52, -0.95, 0.32)) | mat("steel_dark", color=(0.24, 0.28, 0.34))
+spot_lenses = (sphere(0.085, segs=8) | move(-0.52, -1.03, 0.32)) | add(sphere(0.085, segs=8) | move(0.52, -1.03, 0.32)) | mat("warm_glow", color=(0.98, 0.92, 0.74), emissive=(1, 0.9, 0.65))
+
+# Helice trasera separada en (0, 1.24, 0) para rotar en tiempo real
+_hub = cyl(0.12, 0.24, segs=12) | rot(90, 0, 0)
+_blade = box(0.42, 0.025, 0.11) | bevel("all", 0.008) | rot(26, 0, 0) | move(0.28, 0, 0)
+propeller = (_hub | add(_blade | radial(4, r=0, axis=y))) | move(0, 1.24, 0) | mat("brass", color=(0.72, 0.56, 0.24))

@@ -1,0 +1,5 @@
+# Asset 06: Sonda acustica / caja negra de 1994 (revolve con r>=0.03 para cumplir watertight!)
+probe_body = revolve([(0.03, 0.0), (0.24, 0.08), (0.28, 0.35), (0.28, 0.72), (0.18, 0.92), (0.04, 0.98)], segs=16) | mat("probe_orange", color=(0.88, 0.40, 0.14))
+fins = (box(0.68, 0.03, 0.24) | add(box(0.03, 0.68, 0.24))) | move(0, 0, 0.22) | mat("steel_dark", color=(0.26, 0.30, 0.36))
+mast = cyl(0.025, 0.48, segs=8) | move(0, 0, 1.18) | mat("rib_steel", color=(0.56, 0.60, 0.66))
+strobe_tip = sphere(0.055, segs=8) | move(0, 0, 1.44) | mat("amber_glow", color=(0.98, 0.76, 0.22), emissive=(1, 0.7, 0.15))

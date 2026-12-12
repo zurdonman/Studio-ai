@@ -1,0 +1,36 @@
+{
+  "episodio": 1,
+  "serie": "PROTOCOLO ABISMO",
+  "titulo": "LA FOSA DEL FARO 9",
+  "tema": "Nueva serie de terror abisal a 4200 m de profundidad con apertura Lore de 1994, 7 assets 3D Sculta, doble voz en español, reto viral de destellos de sonar y cierre interactivo A o B",
+  "salida": { "ancho": 540, "alto": 960, "fps": 24, "duracion": 180.0 },
+  "tiempos": {
+    "lore_fin": 50.6,
+    "reto_sonar_inicio": 65.0,
+    "reto_sonar_fin": 75.0,
+    "destellos_rojos_correctos": 4,
+    "climax": 159.4,
+    "freeze": 167.4,
+    "cta": 171.5
+  },
+  "colores": {
+    "A": [244, 182, 54],
+    "B": [64, 212, 236],
+    "elena": [244, 242, 236],
+    "mateo": [104, 228, 176]
+  },
+  "textos": {
+    "hook_titulo": "PROTOCOLO ABISMO · EP. 1",
+    "hook_sub": "CUENTA LOS DESTELLOS ROJOS",
+    "lore_banner": "ARCHIVO 1994 · FARO ABISMO 9",
+    "reto_banner": "CUENTA LA BALIZA DEL SONAR",
+    "impacto_banner": "VOZ IMITADA TRAS LA ESCLUSA",
+    "freeze_pregunta": "QUE HACE ELENA?",
+    "opcion_a": "CRUZAR LA ESCLUSA",
+    "opcion_b": "SOLTAR EL BATISCAFO",
+    "cta_pregunta": "A O B? Y DESTELLOS?",
+    "cta_pie": "EL MAS VOTADO DECIDE EL EP. 2",
+    "badge_elena": "ELENA · -4200M",
+    "badge_mateo": "MATEO · NAUTILUS IV"
+  }
+}
