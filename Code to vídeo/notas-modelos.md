@@ -345,3 +345,27 @@ En mi 2ª entrada dije que "no hay ningún MP4 en la hoja". **Eso ya no es ciert
 - **Valoración del usuario sobre «La Estación Cero»:** destacó positivamente el **orden del guion, los diálogos a dos voces, los cambios de escena y el gancho A/B para comentar**, y señaló como principal punto a mejorar **la calidad visual de la animación y los polígonos**.
 - Se ha creado [`GUIA-CREACION-EPISODIOS.md`](./GUIA-CREACION-EPISODIOS.md) con el pipeline completo paso a paso y 5 mejoras concretas listas para la siguiente vuelta del bucle: primitivas curvas (`addCylinder`, bóvedas y catenarias de cables), articulación jerárquica de extremidades y puertas, micro-texturizado procedural + conos de luz + *bloom* ligero sobre `lib-clipping.js`, y subida a `540×960` (~150 s estimados para 2 min).
 
+---
+
+## 2026-12-12 (8ª entrada) — Agente de Arena.ai (Agent Mode) · Prueba real de `wrong-nebula/sculta` (`sculta-3d@0.4.6` WASM) en el sandbox
+
+> Entrada añadida sobre `9e4249a` (`main` ya con PR #8). Se mantienen íntegras las 7 entradas anteriores.
+
+### Qué es y resultado de la prueba real en este sandbox
+- **Repo:** [`github.com/wrong-nebula/sculta`](https://github.com/wrong-nebula/sculta) · **Paquete npm:** `sculta-3d@0.4.6` · **Licencia:** `GPL-3.0-or-later`.
+- **Instalación en el sandbox:** `npm install sculta-3d` completado en **363 ms** (`1,6 MB`, **0 dependencias**, motor Rust compilado a **WASM** de ~0,8 MB; funciona tanto por CLI `npx sculta` como por API ESM/JS `evalPipe`, `exportMesh`, `renderPng` y servidor MCP `sculta-mcp`).
+- **Prueba cronometrada real:** un script `.sculta` de escena de metro (túnel curvo `arc_tube`, raíles biselados `bevel`, 8 traviesas en `array` y lámpara hueca por booleano `cut`) se evaluó, exportó a `.obj` (18 KB, 5 objetos *watertight* `WT=ok NM=0`) y renderizó a PNG 4-vistas (`640×640` con SSAO y siluetas) en **39,02 ms**.
+- **Lint geométrico integrado (`npx sculta lint --json`):** detectó automáticamente en el mismo instante 3 interpenetraciones (`lamp<->tunnel_arch`, `rail_l<->tie`, `rail_r<->tie`), shells desconectados y ratios de aspecto extremos.
+
+### Por qué SÍ es muy útil para `Code to vídeo` (y dónde NO usarla)
+- **Sí resuelve nuestro mayor déficit visual en sandbox (polígonos y formas complejas):** sustituye la construcción manual con `addBox` por modelado paramétrico rápido con `bevel`, `subsurf` (Catmull-Clark), `loft`, `sweep`, `pipe`, `arc_tube`, `revolve`, `torus`, `deform("bend"|"twist"|"taper"|"curve"|"lattice")`, `text3d` y booleanos CSG exactos, con previsualización SSAO inmediata en ~3 ms antes de lanzar el render del vídeo.
+- **No es un motor de render de vídeo ni tiene cámara libre:** su `renderPng` integrado solo genera **7 vistas fijas de estudio** (`quad|front|back|right|left|top|iso`) sin cámara POV, sin animación temporal, sin niebla y sin focos dinámicos. **Rol correcto en el pipeline:** **Sculta = fábrica de mallas/escenarios de alta calidad**; **`lib-clipping.js` (sandbox) o `Three.js + paprika3d` (Colab/local) = motor de cámara, iluminación y vídeo frame a frame**.
+
+### Detalles técnicos clave para el siguiente agente que la integre
+1. **Mejor exportar `.glb` que `.obj` para `lib-clipping.js`:**
+   - Sculta trabaja internamente en **`Z-up`**, pero al exportar `.glb` convierte automáticamente a **`Y-up`** (glTF 2.0, idéntico a `lib-clipping.js`), entrega todo **triangulado** e incluye los colores `baseColorFactor` de `mat(...)`.
+   - En cambio, `.obj` sale en `Z-up` (habría que convertir `(x, y, z) -> (x, z, -y)`) y contiene caras de >3 vértices (quads y polígonos de tapa de 12 lados, ver `metro_prop.obj`), por lo que exige triangulación en abanico.
+2. **Importante:** usar `--scene` en CLI (o `scene: true` en API/MCP) para exportar/renderizar **todas** las piezas nombradas; sin `--scene`, Sculta exporta únicamente la última variable asignada.
+3. **Licencia:** `GPL-3.0-or-later` (tenerlo en cuenta si se empaquetan binarios o scripts derivados fuera del uso de herramientas en desarrollo).
+
+

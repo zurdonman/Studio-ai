@@ -62,6 +62,15 @@ Para que un vídeo largo vertical (`120 s`) no pierda retención, cada escena de
 
 El motor propio (`lib-clipping.js`) rindió 2.880 frames en 97 s usando solo ~33 ms/frame, lo que deja **mucho margen de CPU** para elevar el acabado visual sin salirnos de un presupuesto de 3–5 minutos por episodio:
 
+### 0. Fábrica de modelos 3D reales sin Blender dentro del sandbox (`sculta-3d`) — ¡NUEVO!
+Probado en este mismo sandbox: **`npm install sculta-3d`** (1,6 MB, cero dependencias, WASM puro) permite modelar *props*, arcos, vehículos, consolas y figuras con geometría compleja en **15–40 ms**, validando colisiones antes de animar:
+- Primitivas y operaciones clave: `arc_tube`, `pipe`, `torus`, `revolve`, `loft`, `sweep`, `bevel("top_rim", w)`, `subsurf(levels=1)`, `deform("bend"|"twist"|"taper")`, `text3d(...)`, `cut(...)` / `add(...)` (CSG booleano *watertight*).
+- **Flujo recomendado para el Agente 2 y 3:**
+  1. Diseña cada *prop* o módulo de escenario en un `.sculta` y previsualízalo al instante en 4 vistas SSAO con `npx sculta eval --scene --critique --out prop.glb --render prop.png --size 640 prop.sculta` (tarda ~40 ms).
+  2. Aprovecha `--critique` / `sculta lint --json` para detectar piezas interpenetradas o flotantes antes de renderizar el vídeo.
+  3. **Cómo meterlo en `lib-clipping.js`:** prefiere exportar **`.glb`** (glTF 2.0 ya viene **triangulado**, en coordenadas **`Y-up`** idénticas a `lib-clipping.js`, y conserva `baseColorFactor` PBR por material). Si usas `.obj`, recuerda que Sculta escribe **`Z-up`** (hay que mapear `(x, y, z) -> (x, z, -y)`) y emite polígonos N-gon (hay que triangular en abanico).
+  4. **En Colab/local con Three.js:** el mismo `.glb` con `unwrap()` y jerarquía de nodos (`group()` / `inst()`) entra directo en `GLTFLoader`.
+
 ### A. Si sigues usando el rasterizador software (`lib-clipping.js`)
 1. **Más primitivas curvas (no todo cubos):** añade helpers `addCylinder(cx,cy,cz, r, h, segs=10)`, `addArchVault(...)` (bóveda semicircular del túnel con 8–10 dovelas) y `addCableCatenary(...)` (cables colgando del techo con 6 tramos parabólicos). Multiplicar de 1.200 a **3.500–4.500 triángulos** solo sube el tiempo de render ~1,5×–2× y elimina por completo la sensación de «bloques Minecraft».
 2. **Articulación real en 3D (jerarquía de pivotes):** añade un helper `addLimb(pivot, rotX, rotZ, len, r)` para brazos, antebrazos, muslos, pantorrillas y cabeza que giren según `t`. Ver una puerta corredera abrirse por partes, un ventilador girar o a una figura girar la cabeza hacia cámara cambia por completo la percepción de «animación».
