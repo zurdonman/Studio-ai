@@ -1,0 +1,16 @@
+# Asset 04: Puente de sonar del buque Nautilus-IV (para Mateo en superficie)
+console = box(2.5, 1.0, 0.88) | bevel("top_rim", 0.04) | move(0, 0, 0.44) | mat("desk_navy", color=(0.20, 0.25, 0.34))
+back_hood = box(2.35, 0.52, 0.68) | bevel("top_rim", 0.04) | move(0, 0.20, 1.18) | mat("desk_panel", color=(0.28, 0.34, 0.44))
+
+# Pantalla circular de sonar a la izquierda + pantalla de profundidad a la derecha
+sonar_bezel = torus(0.28, 0.04, segs=18) | rot(90, 0, 0) | move(-0.56, -0.07, 1.18) | mat("brass", color=(0.68, 0.54, 0.24))
+sonar_disc = cyl(0.25, 0.04, segs=16) | rot(90, 0, 0) | move(-0.56, -0.06, 1.18) | mat("sonar_green", color=(0.14, 0.82, 0.46), emissive=(0.1, 0.8, 0.4))
+depth_scr = box(0.72, 0.04, 0.44) | move(0.44, -0.06, 1.18) | mat("depth_cyan", color=(0.20, 0.72, 0.92), emissive=(0.15, 0.65, 0.88))
+
+# Radio + microfono + palanca de cabrestante
+radio_unit = box(0.34, 0.24, 0.14) | bevel("all", 0.015) | move(0, -0.25, 0.94) | mat("steel_dark", color=(0.18, 0.20, 0.26))
+mic = (cyl(0.016, 0.24, segs=8) | rot(24, 0, 0) | move(0, -0.32, 1.08)) | add(sphere(0.042, segs=8) | move(0, -0.38, 1.19)) | mat("rib_steel", color=(0.56, 0.62, 0.68))
+lever = (cyl(0.025, 0.26, segs=8) | rot(-20, 0, 0) | move(0.95, -0.24, 0.98)) | add(sphere(0.055, segs=8) | move(0.95, -0.19, 1.10)) | mat("hazard_yellow", color=(0.86, 0.62, 0.16))
+
+# Baliza superior separada para animar su parpadeo rojo en el reto viral!
+alert_beacon = (cyl(0.09, 0.14, segs=12) | add(sphere(0.085, segs=10) | move(0, 0, 0.08))) | move(-0.96, -0.24, 0.95) | mat("beacon_red", color=(0.94, 0.16, 0.16), emissive=(0.9, 0.1, 0.1))

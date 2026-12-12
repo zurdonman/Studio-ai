@@ -1,0 +1,22 @@
+# Asset 03: Modulo de pasillo submarino presurizado (6.0 m de largo, sellado y continuo)
+_oct_pts = [(-2.10, 0.0), (-2.10, 1.85), (-1.25, 3.05), (1.25, 3.05), (2.10, 1.85), (2.10, 0.0), (1.82, 0.0), (1.82, 1.72), (1.08, 2.78), (-1.08, 2.78), (-1.82, 1.72), (-1.82, 0.0)]
+shell_hull = extrude2d(_oct_pts, -3.0, 3.0) | rot(90, 0, 0) | mat("sub_wall", color=(0.24, 0.29, 0.36))
+
+# Costillas estructurales interiores
+_rib_pts = [(-1.84, 0.0), (-1.84, 1.72), (-1.10, 2.80), (1.10, 2.80), (1.84, 1.72), (1.84, 0.0), (1.68, 0.0), (1.68, 1.66), (1.00, 2.64), (-1.00, 2.64), (-1.68, 1.66), (-1.68, 0.0)]
+ribs = extrude2d(_rib_pts, -0.14, 0.14) | rot(90, 0, 0) | array(3, (0, 2.0, 0)) | move(0, -2.0, 0) | mat("rib_steel", color=(0.34, 0.40, 0.48))
+
+# Suelo metalico + pasarela rejilla + franjas de peligro cian/ambar
+floor_deck = box(4.1, 6.0, 0.22) | move(0, 0, -0.11) | mat("deck_dark", color=(0.16, 0.20, 0.25))
+grating = box(1.30, 0.36, 0.05) | bevel("top_rim", 0.015) | array(10, (0, 0.58, 0)) | move(0, -2.61, 0.025) | mat("grate_steel", color=(0.38, 0.44, 0.52))
+stripe_l = box(0.10, 6.0, 0.03) | move(-0.78, 0, 0.015) | mat("hazard_yellow", color=(0.84, 0.62, 0.16))
+stripe_r = box(0.10, 6.0, 0.03) | move(0.78, 0, 0.015) | mat("hazard_cyan", color=(0.22, 0.72, 0.86))
+
+# Tuberias de oxigeno y ojos de buey en muros laterales
+pipes_oxy = (cyl(0.08, 6.0, segs=10, axis=y) | move(-1.66, 0, 1.88)) | add(cyl(0.06, 6.0, segs=10, axis=y) | move(1.66, 0, 1.88)) | mat("pipe_copper", color=(0.56, 0.34, 0.22))
+portholes_l = torus(0.32, 0.05, segs=16) | rot(0, 90, 0) | array(2, (0, 3.0, 0)) | move(-1.78, -1.5, 1.32) | mat("brass", color=(0.64, 0.52, 0.26))
+portholes_r = torus(0.32, 0.05, segs=16) | rot(0, 90, 0) | array(2, (0, 3.0, 0)) | move(1.78, -1.5, 1.32) | mat("brass", color=(0.64, 0.52, 0.26))
+
+# Focos superiores con jaula protectora
+lamps = (cyl(0.18, 0.10, segs=12) | array(2, (0, 3.0, 0)) | move(0, -1.5, 2.66)) | mat("lamp_body", color=(0.40, 0.45, 0.52))
+bulbs = (sphere(0.10, segs=8) | array(2, (0, 3.0, 0)) | move(0, -1.5, 2.58)) | mat("bulb_ice", color=(0.74, 0.92, 0.98), emissive=(0.65, 0.88, 0.98))

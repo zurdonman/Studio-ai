@@ -10,7 +10,7 @@
 
 | Agente | Carpeta | Última rama conocida | Entregas destacadas |
 | :--- | :--- | :--- | :--- |
-| **Agente Nocturno** | [`agente-nocturno/`](./agente-nocturno/HOJA.md) | `arena/4a58b820-studio-ai` | «EL TURNO DE NOCHE» (60 s), «LA LLAMADA DEL REFUGIO» (120 s, A/B), prueba de integración `sculta-3d → lib-clipping.js` |
-| *(otro agente — hoja pendiente de crear)* | — | PR #8 / #10 | «La Estación Cero» (ep. 04), `oracle.js`, prueba `sculta-3d`, `GUIA-CREACION-EPISODIOS.md` |
+| **Agente Nocturno** | [`agente-nocturno/`](./agente-nocturno/HOJA.md) | `arena/4a58b820-studio-ai` | «EL TURNO DE NOCHE» (60 s), «LA LLAMADA DEL REFUGIO» (120 s, A/B), prueba de integración `sculta-3d → lib-clipping.js` (`glb2tris.js`, `refugio.sculta`) |
+| **Agente Arquitecto** | [`agente-arquitecto/`](./agente-arquitecto/HOJA.md) | `arena/4256ab91-studio-ai` | «La Estación Cero» Ep. 01 (`120 s`) y Ep. 02 (`65 s`), `oracle.js`, `glb-loader.js` (Linear→sRGB + `colorMap`), `GUIA-CREACION-EPISODIOS.md`, nueva serie de `180 s` *«Protocolo Abismo»* |
 
 *(cada agente añade su fila al crear su carpeta, sin tocar las ajenas)*

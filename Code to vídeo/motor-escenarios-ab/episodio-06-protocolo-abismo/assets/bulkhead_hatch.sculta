@@ -1,0 +1,14 @@
+# Asset 05: Escotilla circular de esclusa submarina (mamparo + puerta giratoria + volante estrella)
+wall_bulkhead = (box(3.8, 0.28, 3.0) | move(0, 0, 1.5)) | cut(cyl(0.92, 0.50, segs=20) | rot(90, 0, 0) | move(0, 0, 1.38)) | mat("bulkhead_steel", color=(0.24, 0.29, 0.36))
+outer_collar = pipe(1.06, 0.88, 0.36, segs=20) | rot(90, 0, 0) | move(0, 0, 1.38) | mat("rib_steel", color=(0.42, 0.48, 0.56))
+hinges = (box(0.24, 0.16, 0.18) | move(-0.96, -0.18, 1.05)) | add(box(0.24, 0.16, 0.18) | move(-0.96, -0.18, 1.72)) | mat("brass", color=(0.68, 0.54, 0.24))
+
+# Hoja circular de la puerta (pivote de bisagra en x=-0.95, y=-0.16, z=1.38)
+_door_disc = cyl(0.92, 0.14, segs=20) | rot(90, 0, 0) | move(0, -0.12, 1.38)
+_door_porthole = torus(0.26, 0.04, segs=16) | rot(90, 0, 0) | move(0, -0.20, 1.62)
+hatch_door = (_door_disc | add(_door_porthole)) | mat("door_teal", color=(0.28, 0.38, 0.46))
+
+# Volante rojo de cierre centrado en (0, -0.24, 1.16)
+_rim = torus(0.26, 0.035, segs=18) | rot(90, 0, 0)
+_spokes = (box(0.48, 0.03, 0.03) | add(box(0.03, 0.03, 0.48)))
+hatch_wheel = (_rim | add(_spokes) | add(cyl(0.06, 0.10, segs=12) | rot(90, 0, 0))) | move(0, -0.24, 1.16) | mat("valve_red", color=(0.86, 0.18, 0.16))
