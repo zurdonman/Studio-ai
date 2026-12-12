@@ -1,0 +1,15 @@
+# Asset 05: Pupitre de control del Sector B (Lucas en sala de control)
+desk = box(2.4, 0.95, 0.85) | bevel("top_rim", 0.04) | move(0, 0, 0.425) | mat("desk", color=(0.20, 0.23, 0.28))
+panel_slope = box(2.2, 0.55, 0.14) | rot(18, 0, 0) | move(0, -0.10, 0.88) | mat("panel", color=(0.28, 0.31, 0.38))
+
+# 2 monitores CRT biselados con pantalla hundida (CSG)
+_crt = box(0.72, 0.44, 0.56) | bevel("all", 0.03) | cut(box(0.56, 0.12, 0.40) | move(0, -0.20, 0.02))
+mon_l = _crt | rot(0, 0, -10) | move(-0.52, 0.18, 1.18) | mat("crt", color=(0.34, 0.36, 0.32))
+mon_r = _crt | rot(0, 0, 10) | move(0.52, 0.18, 1.18) | mat("crt", color=(0.34, 0.36, 0.32))
+scr_l = box(0.54, 0.03, 0.38) | rot(0, 0, -10) | move(-0.50, -0.01, 1.20) | mat("scr_radar", color=(0.14, 0.72, 0.36), emissive=(0.1, 0.7, 0.3))
+scr_r = box(0.54, 0.03, 0.38) | rot(0, 0, 10) | move(0.50, -0.01, 1.20) | mat("scr_warn", color=(0.88, 0.62, 0.18), emissive=(0.8, 0.5, 0.1))
+
+# Radio walkie + micro + baliza de emergencia
+radio_box = box(0.32, 0.24, 0.14) | bevel("all", 0.015) | move(0, -0.20, 0.96) | mat("radio", color=(0.14, 0.16, 0.20))
+mic_stand = cyl(0.015, 0.22, segs=8) | rot(25, 0, 0) | move(0, -0.26, 1.10) | add(sphere(0.04) | move(0, -0.32, 1.20)) | mat("steel", color=(0.58, 0.62, 0.68))
+beacon = cyl(0.09, 0.14, segs=12) | add(sphere(0.085) | move(0, 0, 0.08)) | move(1.02, -0.26, 0.94) | mat("beacon_red", color=(0.92, 0.16, 0.16), emissive=(0.9, 0.1, 0.1))

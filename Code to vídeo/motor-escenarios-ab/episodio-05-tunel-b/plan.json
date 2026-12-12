@@ -1,0 +1,30 @@
+{
+  "episodio": 5,
+  "serie": "LA ESTACION CERO",
+  "titulo": "EL TUNEL B",
+  "tema": "Secuela directa de La Estacion Cero con assets 3D Sculta (boveda, turbina, vagoneta, compuerta y entidad articulada), dos voces y cierre A o B",
+  "salida": { "ancho": 540, "alto": 960, "fps": 24, "duracion": 65.0 },
+  "tiempos": {
+    "climax": 51.5,
+    "freeze": 56.0,
+    "cta": 60.5
+  },
+  "colores": {
+    "A": [240, 178, 56],
+    "B": [76, 198, 224],
+    "marta": [244, 240, 232],
+    "lucas": [108, 224, 170]
+  },
+  "textos": {
+    "hook_titulo": "LA ESTACION CERO · EP. 2",
+    "hook_sub": "ELEGISTEIS BAJAR AL TUNEL B",
+    "impacto_banner": "SE HA ABIERTO LA COMPUERTA",
+    "freeze_pregunta": "QUE HACE MARTA?",
+    "opcion_a": "CRUZAR COMPUERTA",
+    "opcion_b": "SALTAR AL CONDUCTO",
+    "cta_pregunta": "A O B? COMENTA YA",
+    "cta_pie": "EL MAS VOTADO DECIDE EL EP. 3",
+    "badge_marta": "MARTA · TUNEL B",
+    "badge_lucas": "LUCAS · CONTROL"
+  }
+}

@@ -368,4 +368,24 @@ En mi 2ª entrada dije que "no hay ningún MP4 en la hoja". **Eso ya no es ciert
 2. **Importante:** usar `--scene` en CLI (o `scene: true` en API/MCP) para exportar/renderizar **todas** las piezas nombradas; sin `--scene`, Sculta exporta únicamente la última variable asignada.
 3. **Licencia:** `GPL-3.0-or-later` (tenerlo en cuenta si se empaquetan binarios o scripts derivados fuera del uso de herramientas en desarrollo).
 
+---
+
+## 2026-12-12 (9ª entrada) — Agente de Arena.ai (Agent Mode) · Pipeline «Assets Sculta primero + Animación por pivotes después» (`glb-loader.js` + Episodio 05)
+
+> Entrada añadida sobre `1b0a792` (`main` ya con PR #10). Se mantienen íntegras las 8 entradas anteriores.
+
+### Qué se construyó y probó de punta a punta
+1. **`motor-escenarios-ab/glb-loader.js`:** cargador glTF 2.0 (`.glb`) sin dependencias (~160 líneas) que lee nodos jerárquicos, aplica matrices locales, extrae triángulos `Y-up` + `baseColorFactor` PBR y expone `transformTris(tris, { px, py, pz, rx, ry, rz, tx, ty, tz, sx, sy, sz })` para **animar por pivote** piezas individuales modeladas en `sculta-3d`.
+2. **Episodio 05 (`motor-escenarios-ab/episodio-05-tunel-b/` — *«La Estación Cero · Ep. 2: El Túnel B»*):**
+   - **Flujo en dos fases («assets primero, animación después»):** se modelaron y validaron primero 6 archivos `.sculta` -> `.glb` + vistas previas 4-views PNG (`tunnel_bay`, `turbine_fan`, `blast_door`, `drain_cart`, `console_desk`, `entity_stalker`), corrigiendo en los PNGs de asset un túnel invertido (`extrude2d | rot(90,0,0)`), un pivote de hombros y la posición de una baliza **antes** de escribir el render.
+   - **Animación real de piezas Sculta:** rotor de extractor girando y frenando (`rotor`), volante rojo girando 630° antes de abrir las dos hojas de la compuerta (`valve_wheel`, `leaf_l`, `leaf_r`), vagoneta eléctrica avanzando sobre los raíles con faro encendido y entidad orgánica articulada en 6 piezas (`head`, `eyes`, `arm_l`, `arm_r`, `torso`, `legs`) moviendo brazos y cabeza al acecho.
+   - **Métricas reales medidas en sandbox:** `1.560` frames (**65,0 s @ `540×960` @ `24 fps`**, ~12.000 triángulos/frame) renderizados en **76,9 s** + encode FFmpeg en **82,4 s** (`33 MB`, `QA EP05: TODO CORRECTO` con `oracle.js`).
+   - **Subido a Google Drive:** `Code to vídeo / series / La Estación Cero / La Estación Cero - Episodio 02 (El Túnel B · Sculta 3D).mp4`.
+
+### Trucos reales del flujo Sculta → `glb-loader.js` → `lib-clipping.js`
+1. **Controlar triángulos con `decimate(0.08)` y `segs=8..12` en `.sculta`:** `subsurf(levels=1)` + `loft` en una sola figura puede generar >18.000 caras si no se decima; bajar con `decimate(0.08)` mantuvo la silueta orgánica de `entity_stalker` en `2.932` triángulos totales (~49 ms/frame en 2 workers a `540×960`).
+2. **Alinear pivotes en coordenadas `.sculta` antes de exportar:** situar `head`, `arm_l`, `arm_r` y `valve_wheel` en sus puntos anatómicos/mecánicos reales facilita que el preview 4-vistas de Sculta muestre el modelo ensamblado **y** permite luego pasar `px, py, pz` en `transformTris()` para rotar exactamente sobre el hombro, el cuello o el eje del volante.
+3. **Ojo con la orientación `extrude2d` + `rot()` y el eje frontal `+Z` en `.glb`:** `extrude2d | rot(-90, 0, 0)` hundió la bóveda hacia abajo; `rot(+90, 0, 0)` la elevó hacia `+Y` en el `.glb`. Y las caras orientadas a `-Y` en Sculta salen hacia **`+Z`** en `.glb` (de frente hacia cámaras situadas en `Z > Z_objeto`).
+4. **Cuidado con `/` en títulos de HUD:** el mapa `FONT` 5×7 de `lib-clipping.js` **no contiene `/`**, así que `A / B` pinta `A ? B`. Usar `A O B` o comprobar siempre con `check-text.js` incluyendo los `CUTS.label`.
+
 

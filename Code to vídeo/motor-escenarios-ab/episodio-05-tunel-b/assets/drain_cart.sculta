@@ -1,0 +1,17 @@
+# Asset 04: Vagoneta electrica de mantenimiento sobre railes
+chassis = box(1.22, 2.30, 0.22) | bevel("all", 0.04) | move(0, 0, 0.42) | mat("cart_body", color=(0.68, 0.46, 0.14))
+deck_rail_l = cyl(0.03, 2.1, segs=8, axis=y) | move(-0.54, 0, 0.88) | mat("steel", color=(0.56, 0.60, 0.68))
+deck_rail_r = cyl(0.03, 2.1, segs=8, axis=y) | move(0.54, 0, 0.88) | mat("steel", color=(0.56, 0.60, 0.68))
+posts = cyl(0.03, 0.42, segs=8) | array(3, (0, 0.95, 0)) | move(-0.54, -0.95, 0.68) | add(cyl(0.03, 0.42, segs=8) | array(3, (0, 0.95, 0)) | move(0.54, -0.95, 0.68)) | mat("steel", color=(0.56, 0.60, 0.68))
+battery = box(0.76, 0.85, 0.44) | bevel("top_rim", 0.04) | move(0, 0.45, 0.72) | mat("battery", color=(0.20, 0.24, 0.28))
+
+# 4 ruedas ferroviarias con pestana
+_wheel = cyl(0.22, 0.10, segs=16, axis=x) | add(cyl(0.26, 0.03, segs=16, axis=x) | move(0.04, 0, 0))
+wheel_fl = _wheel | move(-0.62, -0.78, 0.24) | mat("wheel", color=(0.35, 0.38, 0.44))
+wheel_fr = _wheel | rot(0, 0, 180) | move(0.62, -0.78, 0.24) | mat("wheel", color=(0.35, 0.38, 0.44))
+wheel_rl = _wheel | move(-0.62, 0.78, 0.24) | mat("wheel", color=(0.35, 0.38, 0.44))
+wheel_rr = _wheel | rot(0, 0, 180) | move(0.62, 0.78, 0.24) | mat("wheel", color=(0.35, 0.38, 0.44))
+
+# Faro delantero parabolico + lente
+headlight = cone(0.14, 0.07, 0.18, segs=14) | rot(-90, 0, 0) | move(0, -1.18, 0.58) | mat("lamp_shell", color=(0.32, 0.36, 0.42))
+headlight_lens = sphere(0.10) | scale(1, 0.4, 1) | move(0, -1.25, 0.58) | mat("lens", color=(0.98, 0.90, 0.65), emissive=(1, 0.9, 0.6))

@@ -1,0 +1,33 @@
+# Asset 06: La Entidad del Tunel B (organica y articulada, en pose neutra lista para animar pivotes!)
+# Nota: para que las piezas tengan pivote en su articulacion y a la vez se vean bien en pose neutra,
+# las mantenemos en coordenadas locales y en el preview se muestran ensambladas!
+_spine = loft([
+  (0.0, [(-0.14, -0.10), (0.14, -0.10), (0.16, 0.12), (-0.16, 0.12)]),
+  (0.45, [(-0.16, -0.12), (0.16, -0.12), (0.18, 0.14), (-0.18, 0.14)]),
+  (0.92, [(-0.34, -0.18), (0.34, -0.18), (0.28, 0.22), (-0.28, 0.22)]),
+  (1.12, [(-0.12, -0.10), (0.12, -0.10), (0.12, 0.12), (-0.12, 0.12)])
+]) | subsurf(levels=1) | deform("bend", axis=x, angle=20)
+torso = _spine | decimate(0.08) | move(0, 0, 0.85) | mat("flesh_dark", color=(0.08, 0.07, 0.10))
+
+# Piernas zancudas
+_leg_l = tube(bezier([(-0.14, 0, 0.90), (-0.18, 0.14, 0.48), (-0.16, -0.05, 0.0)], segs=10), r=0.065, segs=10)
+_leg_r = tube(bezier([(0.14, 0, 0.90), (0.18, 0.14, 0.48), (0.16, -0.05, 0.0)], segs=10), r=0.065, segs=10)
+legs = (_leg_l | add(_leg_r)) | mat("limb", color=(0.07, 0.06, 0.09))
+
+# Cabeza alargada posicionada en cuello (0, -0.14, 2.08); en JS la trasladamos a 0, rotamos, y devolvemos!
+_skull_raw = sphere(0.19, segs=12) | scale(0.84, 1.15, 1.32) | deform("taper", axis=z, factor=-0.22)
+_eye_socket_l = sphere(0.052, segs=8) | move(-0.072, -0.19, 0.03)
+_eye_socket_r = sphere(0.052, segs=8) | move(0.072, -0.19, 0.03)
+head = (_skull_raw | cut(_eye_socket_l) | cut(_eye_socket_r)) | move(0, -0.14, 2.08) | mat("skull_dark", color=(0.10, 0.09, 0.12))
+
+# Ojos rojos emisivos ligeramente salientes
+eyes = (sphere(0.036, segs=8) | move(-0.072, -0.20, 0.03)) | add(sphere(0.036, segs=8) | move(0.072, -0.20, 0.03)) | move(0, -0.14, 2.08) | mat("eyes_red", color=(1.0, 0.14, 0.14), emissive=(1, 0.1, 0.1))
+
+# Brazos largos desde hombros (-0.30, -0.08, 1.72) y (+0.30, -0.08, 1.72)
+_arm_limb_l = tube(bezier([(0, 0, 0), (-0.08, -0.14, -0.45), (-0.04, -0.32, -0.92)], segs=10), r=0.052, segs=10)
+_claw_l = cone(0.022, 0.002, 0.18, segs=6) | rot(140, 0, 0) | move(-0.04, -0.36, -0.98)
+arm_l = (_arm_limb_l | add(_claw_l) | add(_claw_l | move(-0.04, 0.02, 0)) | add(_claw_l | move(0.04, 0.02, 0))) | move(-0.23, -0.06, 1.72) | mat("limb", color=(0.07, 0.06, 0.09))
+
+_arm_limb_r = tube(bezier([(0, 0, 0), (0.08, -0.14, -0.45), (0.04, -0.32, -0.92)], segs=10), r=0.052, segs=10)
+_claw_r = cone(0.022, 0.002, 0.18, segs=6) | rot(140, 0, 0) | move(0.04, -0.36, -0.98)
+arm_r = (_arm_limb_r | add(_claw_r) | add(_claw_r | move(-0.04, 0.02, 0)) | add(_claw_r | move(0.04, 0.02, 0))) | move(0.23, -0.06, 1.72) | mat("limb", color=(0.07, 0.06, 0.09))
