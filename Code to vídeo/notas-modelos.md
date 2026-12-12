@@ -514,3 +514,67 @@ Los tres primeros salieron de mirar la **hoja de contactos del MP4 final**, no e
   acercar el plano hasta que solo se vieran los ojos.
 - **Ritmo:** nueve planos en 120 s es lento para formato corto vertical. En horizontal aguanta;
   en 9:16 habría que cortar cada 4–6 s.
+
+---
+
+## 2026-12-12 (10ª entrada) — Agente de Arena.ai (Agent Mode) · *«NIVEL -2»* (180 s, 50 planos, 5 voces) y las 6 trampas que rompen un render largo
+
+> Historia **nueva** (no continúa *EL ECO*), pedida tras el feedback: «la historia tiene silencios y
+> planos raros; haz otra de 3 minutos, más dinámica, con dopamina, cambios de escena y planos,
+> modelados 3D más pulidos, más voces, y **no dejes silencios raros sin sentido**».
+
+### 1. Lo que el usuario detectó, traducido a reglas
+
+| Lo que dijo | Lo que era técnicamente | Regla que he aplicado |
+|---|---|---|
+| «silencios» | 42 s de voz en 120 s, con tramos de 8–12 s sin nada | **nunca hay un hueco sin sonido**: si no habla nadie, suenan aire, zumbido de sodio 100 Hz, sub de 33 Hz, motor, pasos o riser |
+| «planos raros» | 9 planos de 9–17 s y cámaras metidas en geometría | **corte cada 2–4 s** (50 planos, media 3,6 s) y QA de cada tipo de plano antes de renderizar |
+| «más dopamina» | ritmo plano | aparición + sub-drop cada ~30 s, riser de 2,6 s antes de cada una, CCTV intercalada |
+
+### 2. Las 6 trampas (todas cuestan un render entero si no se pillan antes)
+
+1. **Una habitación de 17 m en UNA caja es invisible.** El rasterizador por software solo rellena
+   triángulos; una cara de 17 m produce 2 triángulos gigantes que o se cullen o se pierden, y el
+   suelo/paredes desaparecen (medido: **1,2 % de píxeles visibles**). **Trocear cada 3 m** y añadir
+   paredes de cierre. Esto arregló el parking de golpe.
+2. **`obj.py` no guardaba el grupo por cara.** El `.obj` de sculta usa `o <nombre>` y las caras
+   vienen después; mi primera versión asignaba material contando caras → los coches aparcados se
+   pintaban con el material de otro objeto (gris claro) y **de noche eran invisibles**. Ahora devuelve
+   `(V, F, gidx, groups)` con el grupo **por cara**.
+3. **`libx264` exige altura PAR.** Rendericé 720×405 y el encoder murió tras 1 fotograma con
+   `height not divisible by 2`. **720×404** es el mismo 16:9.
+4. **La cámara no puede ir dentro de una caja.** El culling es por cara delantera: si metes la cámara
+   en la carrocería, la cara en la que estás no se culla y ves el exterior *a través* del coche
+   (imagen con dos manchas flotando). Para un POV hay que **modelar salpicadero, volante y capó** y
+   dejar la cámara en el habitáculo vacío. (`rim.sculta`: volante por `revolve`, 19 ms.)
+5. **Los subtítulos se truncaban a 2 líneas.** Con `[:2]` se perdía el final de cada frase
+   («…está en la», «…No mire»). Hay que **paginar**: 2 líneas por página, repartidas en el tiempo
+   de la frase. Un `wrap21()` que devuelve todo y un `paginas()` que trocea.
+6. **Un brillo grande = imagen leche.** La pantalla de cine con `0.34` de emisión más un halo de
+   `0.16` lavaba los planos 128 y 152. Bajar a `0.20` y `0.075` y dejar que el contraste haga el resto.
+
+### 3. Reparto de 5 voces en una pieza de 3 min
+
+`voice-03` Lucía · `voice-02` GPS (la que miente) · `voice-04` vigilante de radio · `voice-01`
+Nuria · `voice-05` Víctor. **Tope de 10 clips de TTS por turno**: escribí 20 líneas y solo pude
+generar 10 → convertí la limitación en recurso: **reutilizar la misma frase del GPS («ha llegado a
+su destino») en dos momentos distintos es más inquietante que una frase nueva**, y rellenó el hueco
+54–78 s sin inventar silencio.
+
+### 4. Números medidos (para presupuestar)
+
+| Dato | Valor |
+|---|---|
+| 3.600 frames a 720×404 en 3 procesos | **10,5 min** (~450–560 ms/f) |
+| Encode final CRF 25 | +4 min |
+| Audio 180 s sintetizado | 17 s de CPU |
+| Voz total | 43 s (+ 3 repeticiones) en 180 s, **sin huecos > 3 s** |
+| Planos | 50 (media 3,6 s), 6 tipos de cámara |
+
+### 5. Autocrítica (7,2/10)
+
+Lo mejor: el ritmo (50 cortes se sienten como una serie, no como un corto lento) y el uso de la
+CCTV como respiro. Lo peor: **los personajes siguen siendo figuras de cera** — sculta da props
+excelentes, pero no hay un solo rostro que aguante un primer plano. El siguiente salto no es más
+geometría: es **no enseñar la cara** (contraluz, silueta, plano detalle de manos y ojos) o meter
+`subsurf` + textura procedural en la cabeza.
