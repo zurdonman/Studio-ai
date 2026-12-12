@@ -1,0 +1,30 @@
+# Asset 01: Modulo de tunel curvo del Sector B (Z-up en Sculta -> GLB exporta en Y-up)
+# Dimensiones: 6.0 m de largo (eje Y en Sculta, sera Z en lib-clipping), ancho 4.6 m, alto 3.6 m.
+# Cascara continua abovedada (extrude2d de un arco grueso rotado a lo largo del eje Y -> 100% sellado y ligero)
+_arc_wall = arc_tube(center=(0, 0, 0.4), rx=2.25, rz=2.95, start=-12, end=192, r=0.28)
+# Usamos loft continuo de 2 arcos gruesos con 12 segmentos para sellar el tunel sin rendijas!
+_ring_pts = [(-2.35, -0.1), (-2.35, 1.55), (-1.75, 2.75), (-0.65, 3.35), (0.65, 3.35), (1.75, 2.75), (2.35, 1.55), (2.35, -0.1), (2.05, -0.1), (2.05, 1.48), (1.50, 2.52), (0.55, 3.05), (-0.55, 3.05), (-1.50, 2.52), (-2.05, 1.48), (-2.05, -0.1)]
+vault = extrude2d(_ring_pts, -3.0, 3.0) | rot(90, 0, 0) | mat("vault", color=(0.17, 0.19, 0.24))
+_arch_rib = arc_tube(center=(0, 0, 0.4), rx=2.04, rz=2.72, start=-6, end=186, r=0.11)
+ribs = _arch_rib | array(3, (0, 2.0, 0)) | move(0, -2.0, 0) | mat("rib_concrete", color=(0.25, 0.28, 0.34))
+
+# Suelo de balasto + canal central + acera tecnica
+ballast = box(4.6, 6.0, 0.24) | move(0, 0, -0.12) | mat("ballast", color=(0.12, 0.13, 0.16))
+walkway = box(0.95, 6.0, 0.36) | bevel("top_rim", 0.04) | move(-1.72, 0, 0.18) | mat("walkway", color=(0.26, 0.28, 0.32))
+yellow_edge = box(0.12, 6.0, 0.05) | move(-1.26, 0, 0.37) | mat("hazard", color=(0.82, 0.64, 0.14))
+
+# Traviesas y railes de acero
+ties = box(1.95, 0.22, 0.12) | bevel("top_rim", 0.02) | array(8, (0, 0.75, 0)) | move(0.15, -2.62, 0.06) | mat("wood", color=(0.20, 0.14, 0.11))
+rail_l = box(0.10, 6.0, 0.13) | bevel("top_rim", 0.025) | move(-0.48, 0, 0.14) | mat("steel", color=(0.56, 0.62, 0.70), metallic=0.88)
+rail_r = box(0.10, 6.0, 0.13) | bevel("top_rim", 0.025) | move(0.78, 0, 0.14) | mat("steel", color=(0.56, 0.62, 0.70), metallic=0.88)
+
+# Tuberias laterales con bridas y cableado
+pipe_main = cyl(0.10, 6.0, segs=12, axis=y) | move(1.95, 0, 1.45) | mat("rust_pipe", color=(0.36, 0.22, 0.18))
+pipe_sub = cyl(0.06, 6.0, segs=10, axis=y) | move(1.98, 0, 1.15) | mat("rust_pipe", color=(0.30, 0.20, 0.18))
+flanges = cyl(0.14, 0.10, segs=12, axis=y) | array(3, (0, 2.0, 0)) | move(1.95, -2.0, 1.45) | mat("flange", color=(0.45, 0.32, 0.26))
+
+# Lamparas industriales colgantes (pantalla conica)
+_shade = cone(0.24, 0.07, 0.18, segs=12) | cut(cone(0.19, 0.04, 0.16, segs=12) | move(0, 0, -0.03))
+_cord = cyl(0.025, 0.45, segs=8) | move(0, 0, 0.26)
+lamps = (_shade | add(_cord)) | array(2, (0, 3.0, 0)) | move(0.15, -1.5, 2.72) | mat("lamp_hood", color=(0.38, 0.42, 0.48))
+bulbs = sphere(0.08, segs=8) | array(2, (0, 3.0, 0)) | move(0.15, -1.5, 2.65) | mat("bulb", color=(0.95, 0.78, 0.42), emissive=(0.95, 0.78, 0.42))

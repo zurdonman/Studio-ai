@@ -167,6 +167,7 @@ Añadido sobre [`lib-clipping.js`](./motor-escenarios-ab/lib-clipping.js) y las 
 - **Resuelve directamente el cuello de botella poligonal del sandbox** sin necesidad de Blender, GPU ni Chrome: genera *props* y arquitectura de alta calidad (arcos curvos, vagones biselados, consolas, criaturas `subsurf`, letras 3D reales) en milisegundos, en lugar de picar cajas `addBox` a mano.
 - **Lo que NO sustituye:** su renderer PNG interno solo saca **7 vistas de estudio fijas** (`quad|front|back|right|left|top|iso`) sin cámara POV móvil, ni focos/niebla, ni timeline de vídeo. Por tanto, **Sculta fabrica los modelos (`.glb` / `.obj`)** y el render animado por frame sigue corriendo en **`lib-clipping.js`** (en sandbox) o **`Three.js + paprika3d`** (en Colab/local).
 - Detalles técnicos, comandos y trampas (`Z-up` en Sculta vs `Y-up` en `lib-clipping.js` / `.glb`, caras poligonales en `.obj` vs triángulos en `.glb`) documentados en [`GUIA-CREACION-EPISODIOS.md`](./GUIA-CREACION-EPISODIOS.md) y en la **8ª entrada** de [`notas-modelos.md`](./notas-modelos.md).
+- **Integración probada de punta a punta:** [`motor-escenarios-ab/glb-loader.js`](./motor-escenarios-ab/glb-loader.js) + [`motor-escenarios-ab/episodio-05-tunel-b/`](./motor-escenarios-ab/episodio-05-tunel-b/) (*«El Túnel B»*, **65,0 s**, **`540×960 @ 24 fps`**, 6 assets `.glb` modelados e inspeccionados primero con `sculta-3d` y animados después por pivotes en **76,9 s** de render).
 
 
 

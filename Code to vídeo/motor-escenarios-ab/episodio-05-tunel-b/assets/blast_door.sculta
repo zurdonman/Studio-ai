@@ -1,0 +1,22 @@
+# Asset 03: Compuerta estanca del Sector B (marco + hoja izquierda + hoja derecha + volante animado)
+frame_l = box(0.32, 0.42, 2.8) | bevel("all", 0.03) | move(-1.32, 0, 1.4) | mat("frame", color=(0.22, 0.25, 0.30))
+frame_r = box(0.32, 0.42, 2.8) | bevel("all", 0.03) | move(1.32, 0, 1.4) | mat("frame", color=(0.22, 0.25, 0.30))
+frame_top = box(2.96, 0.44, 0.36) | bevel("all", 0.03) | move(0, 0, 2.88) | mat("frame", color=(0.22, 0.25, 0.30))
+
+# Hoja izquierda con ventana blindada recortada (CSG) y franja de peligro
+_leaf_base_l = box(1.16, 0.16, 2.66) | bevel("all", 0.02) | move(-0.58, 0, 1.33)
+_win_cut_l = box(0.52, 0.30, 0.52) | move(-0.58, 0, 1.72)
+_brace_l = box(0.92, 0.20, 0.10) | move(-0.58, 0, 0.78)
+leaf_l = (_leaf_base_l | cut(_win_cut_l) | add(_brace_l)) | mat("door_steel", color=(0.30, 0.35, 0.42))
+
+# Hoja derecha
+_leaf_base_r = box(1.16, 0.16, 2.66) | bevel("all", 0.02) | move(0.58, 0, 1.33)
+_win_cut_r = box(0.52, 0.30, 0.52) | move(0.58, 0, 1.72)
+_brace_r = box(0.92, 0.20, 0.10) | move(0.58, 0, 0.78)
+leaf_r = (_leaf_base_r | cut(_win_cut_r) | add(_brace_r)) | mat("door_steel", color=(0.30, 0.35, 0.42))
+
+# Volante de valvula centrado en (0, -0.14, 1.25) — se anima rotando antes de abrir!
+_wheel_rim = torus(0.24, 0.035, segs=20) | rot(90, 0, 0)
+_wheel_spokes = (box(0.46, 0.03, 0.03) | add(box(0.03, 0.03, 0.46)))
+_wheel_hub = cyl(0.06, 0.12, segs=12) | rot(90, 0, 0)
+valve_wheel = (_wheel_rim | add(_wheel_spokes) | add(_wheel_hub)) | move(0, -0.16, 1.25) | mat("valve_red", color=(0.82, 0.18, 0.16))
