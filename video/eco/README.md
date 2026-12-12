@@ -68,10 +68,24 @@ ffmpeg -i out/v.mp4 -i audio/mix48.m4a -c copy -shortest out/final.mp4
 - Determinismo: `sha256` de 6 fotogramas = `d070435…` (idéntico en dos ejecuciones).
 - Números de producción en 2 vCPU: **160–190 ms/fotograma** (≈7 min los 2400 frames en 2 procesos).
 
-## Autocrítica honesta (7/10)
+## Ronda 2 — atrezo real con `sculta-3d` (v2)
+
+La crítica principal de la v1 era «el sótano parece un decorado vacío». Arreglado modelando el
+atrezo con **`sculta-3d` 0.4.6** (cajas, cubo por revolución, tubo por curva bezier, colchón,
+poste, tubería) y metiéndolo en el render con el puente **`obj.py`**:
+
+```bash
+npx sculta-3d eval --scene --out sotano.obj sotano.sculta   # 8 objetos, 20,5 ms, watertight
+python3 obj.py sotano.obj                                    # 462 v -> 888 tris
+python3 scene.py 8 22                                        # capturas
+```
+
+Coste: 200 → **250 ms/fotograma** (+25 %). Entrega v2: `out/eco_v2.mp4`, 43 MB.
+
+## Autocrítica honesta (7/10 → 7,5/10 en la v2)
 
 Lo que funciona: el ritmo de planos, el silencio de la escena 7 (la luz que muere), la mezcla de
-audio y la tarjeta A/B. Lo que no: la escena 8 sigue leyéndose como un **maniquí de escayola** más
+audio y la tarjeta A/B. Lo que sigue sin funcionar: la escena 8 se lee como un **maniquí de escayola** más
 que como un rostro humano —el relieve está bien, la iluminación no lo esconde—, y el sótano es
 demasiado «estudio»: paredes planas, sin objetos ni desorden. Con un 20 % más de atrezo y una cara
 más oscura y más cerca, esto sería 8,5.

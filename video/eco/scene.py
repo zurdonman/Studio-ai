@@ -9,6 +9,7 @@ Reglas de Code to video/formulas/README.md aplicadas:
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 import engine as E
+from obj import load_obj
 
 W, H = 640, 360
 FPS = 20
@@ -411,6 +412,10 @@ def render_scene(t):
     shot = shot_of(t)
     cam = cam_at(t)
     img = np.zeros((H, W, 3), np.float32) + BLACK
+    if shot in (1, 2, 3, 5, 6, 7):
+        Vp, Fp, Cp = props_parts()
+        bp, _ = E.raster(Vp, Fp, Cp, cam, LIGHT, amb=0.26)
+        img = np.where((bp.sum(2) > 0.001)[..., None], bp, img)
 
     if shot == 1:
         V, F, C = basement_room(0.0)
@@ -587,6 +592,57 @@ DIAG = [
     (88.00, 91.44, "Marcos... ¿por qué tienes mi cara?", "ella"),
     (97.50, 102.70, "Ella abrió. Y lo que había detrás llevaba su misma cara.", "n"),
 ]
+
+_PROPS = None
+
+
+def props_parts():
+    """Atrezo modelado con sculta-3d (.obj) e iluminado con nuestro motor.
+
+    sculta aporta lo que a mano es inviable (tubos con curvas bezier, cubos con
+    revolucion). Aqui solo se le asigna material y se deja que E.raster lo pinte.
+    """
+    global _PROPS
+    if _PROPS is None:
+        V, F, g = load_obj("sotano.obj")
+        C = np.zeros((len(F), 3), np.float32)
+        # OJO: si un grupo no esta aqui, se pinta con un gris claro y canta
+        # como plastico blanco. Mantener el mapa completo al anadir props.
+        mat = {
+            "caja1": np.array([0.105, 0.068, 0.038], np.float32),
+            "caja2": np.array([0.082, 0.053, 0.030], np.float32),
+            "caja3": np.array([0.120, 0.078, 0.043], np.float32),
+            "caja4": np.array([0.095, 0.061, 0.034], np.float32),
+            "colchon": np.array([0.052, 0.055, 0.062], np.float32),
+            "cubo": np.array([0.060, 0.062, 0.070], np.float32),
+            "poste": np.array([0.070, 0.045, 0.028], np.float32),
+            "tubo1": np.array([0.098, 0.052, 0.030], np.float32),
+            "tubo2": np.array([0.085, 0.088, 0.095], np.float32),
+        }
+        # los triangulos llegan agrupados por objeto: asigno por rango de caras
+        order = [k for k in g.keys()]
+        counts = {}
+        for k in order:
+            counts[k] = 0
+        # sculta exporta por objetos en orden: recorro caras asignando material al vuelo
+        idxF = 0
+        Vt, Ft, groups = load_obj("sotano.obj")
+        # reparseo secuencial para saber a que objeto pertenece cada cara
+        cur = None
+        per_face = []
+        with open("sotano.obj") as fh:
+            for line in fh:
+                if line.startswith("o "):
+                    cur = line.split(None, 1)[1].strip()
+                elif line.startswith("f "):
+                    n = len(line.split()) - 1
+                    per_face += [cur] * (n - 2)
+        for i, name in enumerate(per_face):
+            if i < len(C):
+                C[i] = mat.get(name, np.array([0.12, 0.12, 0.12], np.float32))
+        _PROPS = (V, F, C)
+    return _PROPS
+
 
 _cache = {}
 def font(size, bold=True):

@@ -185,6 +185,30 @@ solo permite npm, PyPI y GitHub; los CDN de binarios están cortados.
 
 ---
 
+## 9-bis. `sculta-3d` verificado y conectado a nuestro rasterizador — `video/eco/obj.py`
+
+La sección 11 describe `sculta-3d` como herramienta. Aquí va la **prueba de integración real**
+hecha en esta ronda (no la ficha del catálogo):
+
+| Paso | Comando | Resultado medido |
+|---|---|---|
+| Instalar | `npm install sculta-3d` | 290 ms, `sculta 0.4.6` |
+| Modelar atrezo | `npx sculta-3d eval --scene --out sotano.obj sotano.sculta` | **8 objetos, `ok:true`, 20,5 ms**, todos watertight |
+| Convertir | `python3 obj.py sotano.obj` | 462 vértices → **888 triángulos**, 9 grupos |
+| Animar | `python3 scene.py 8 22` | 200 → **250 ms/fotograma** (+25 %) |
+
+**Lo que aporta de verdad:** sculta resuelve lo que a mano es inviable (tubos con curvas `bezier`,
+cubos por `revolve`, booleanos) y valida que la malla sea *watertight* antes de usarla. Lo que **no**
+hace es animar: su `render` solo saca 7 vistas de estudio fijas. Por eso el puente es
+**`video/eco/obj.py`** (40 líneas): convierte su `.obj` en `(V, F)` y deja que `E.raster` ponga
+luz, cámara y timeline. Geometría de sculta + dirección de nuestro motor.
+
+**Trampas comprobadas:** `tube()` usa **`pts=`, no `path=`**; los `.obj` de sculta vienen en
+**caras poligonales** (hay que triangular en abanico); y **un grupo sin material asignado se pinta
+con el gris claro por defecto**, que en una escena oscura canta como plástico.
+
+---
+
 ## 10. Oráculo local (`oracle.js`) y Episodio 04 de 2 minutos con diálogos («La Estación Cero»)
 
 Añadido sobre [`lib-clipping.js`](./motor-escenarios-ab/lib-clipping.js) y las reglas de [`formulas/`](./formulas/README.md):

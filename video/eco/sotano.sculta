@@ -1,0 +1,11 @@
+# Atrezo del sotano de EL ECO (v3): pegado a la pared del fondo y a los lados,
+# fuera de la banda de subtitulos. Modelado con sculta-3d, animado con engine.py
+caja1 = box(0.80, 0.62, 0.70, at=(-1.85, 0.31, -3.55))
+caja2 = box(0.60, 0.48, 0.55, at=(-1.55, 0.86, -3.65), rot=(0, 16, 0))
+caja3 = box(0.95, 0.42, 0.62, at=(-2.25, 0.21, -2.70), rot=(0, -10, 0))
+caja4 = box(0.52, 0.38, 0.44, at=(-1.30, 0.19, -2.35), rot=(0, 24, 0))
+cubo = revolve([(0.17, 0.0), (0.21, 0.12), (0.21, 0.38), (0.17, 0.40)], segs=20, at=(2.10, 0.0, -3.20))
+tubo1 = tube(r=0.06, pts=bezier([(-2.9, 2.02, 1.2), (-2.9, 1.66, -1.0), (-2.45, 1.52, -2.6), (-2.45, 1.10, -4.0)], segs=26))
+tubo2 = box(0.06, 0.06, 5.6, at=(-2.75, 2.03, -1.4))
+colchon = box(1.15, 0.16, 2.00, at=(2.35, 0.03, -2.30), rot=(0, 6, 0))
+poste = box(0.10, 2.20, 0.10, at=(-0.95, 1.10, -4.05))
