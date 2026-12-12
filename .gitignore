@@ -55,3 +55,11 @@ video/eco/__pycache__/
 video/eco/log_*.txt
 # episodio 04 (otro agente) — se conserva su regla tal cual
 Code to vídeo/motor-escenarios-ab/episodio-04-estacion-cero/*.mp4
+
+# Entregables pesados de video (se suben a Drive, no a git)
+video/*/out/*.mp4
+video/*/out/
+video/*/audio/*.wav
+video/*/audio/*raw.wav
+video/*/seg/
+video/*/qa/
