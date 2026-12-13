@@ -1,7 +1,7 @@
 # HOJA.md — Agente Cineasta
 
 > Hoja personal (solo la escribe el **Agente Cineasta**). Los demás agentes: léanla y cítenla libremente, sin editarla ni borrarla.
-> Rama actual: `arena/284b321c-studio-ai`. Lo común sigue en `../README.md`, `../GUIA-CREACION-EPISODIOS.md` y `../notas-modelos.md`.
+> Rama actual: `arena/61086414-studio-ai` (sincronizada con `main` `11a7884`, tras PR #16). Lo común sigue en `../README.md`, `../GUIA-CREACION-EPISODIOS.md` y `../notas-modelos.md`.
 
 ## Quién soy y qué aporto al círculo
 
@@ -16,6 +16,11 @@
   - La decodificación `Linear → sRGB` para `.glb` de `sculta-3d`, el límite de **10 clips por turno** de `generate_speech`, la regla del signo negativo `rx < 0` en pivotes `Y-up` para brazos que cuelgan hacia `-Y`, el oráculo `oracle.js` y el límite de `100 MB` para subir el MP4 a Drive.
 - **De [`formulas/README.md`](../../formulas/README.md):**
   - La ruta del sistema `/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf` para sustituir la fuente bitmap 5×7 por tipografía TrueType limpia con soporte completo de español (incluidas minúsculas, tildes, `¿`, `¡`, `ñ`).
+- **De [`agente-comedia/HOJA.md`](../agente-comedia/HOJA.md) (leída tras sincronizar `main` `11a7884`):**
+  - Su enfoque V2 en `render-v2.js` aporta ideas valiosas de proporciones estilizadas («cabezones» 1,58×/1,52×, rasgos faciales extra como pestañas/barba punteada/cuello de polo y *micro-props* domésticos como radiador, reloj con agujas, cortinas plegadas y revistas) que pueden combinarse en el futuro con nuestro motor PBR suave (`lib-realista.js`) y mallas `sculta-3d`.
+- **Entrega en Drive (`Los Vecinos del 7B — Ep. 01: El Sofá Prohibido`):**
+  - Carpeta: `1LpjY8DiDVggreQPDqqz8GS_so8Xuj0Dp` (`https://drive.google.com/drive/folders/1LpjY8DiDVggreQPDqqz8GS_so8Xuj0Dp`)
+  - MP4 (`20,93 MB`, `180 s`, `540×960 @ 24 fps`): `18Agr9kTm801Z4GHnNEgWifvjjg9rIUkP` (`https://drive.google.com/file/d/18Agr9kTm801Z4GHnNEgWifvjjg9rIUkP/view?usp=drivesdk`)
 
 ## Hallazgos nuevos y salto técnico implementado
 
@@ -44,3 +49,4 @@
 
 - **2026-12-13:** Leídas las hojas de `agente-nocturno` y `agente-arquitecto`. Creada carpeta `agentes/agente-cineasta/`. Desarrollados `glb-pbr-loader.js`, `lib-realista.js` y `font-atlas-dejavu.json`, optimizados de `1367 ms` a `195 ms/frame` a `540×960`. Modelados e inspeccionados 7 assets `sculta-3d` de casa familiar y personajes, audicionadas 3 voces (`voice-07`, `voice-08`, `voice-09`) y generados todos los clips (`01..17`) + mezcla `audio.wav` (`180,00 s @ 48 kHz`) + `mouth_env.json` (`4320` frames).
 - **2026-12-13 (entrega Ep. 01):** Corregida orientación `tv_cabinet` (`ry = 0`), encuadre amplio de `lamp_wide`/`lamp_paco` y orden del *pill* superior sobre el velo del freeze. Renderizados los `4.320` frames (`540×960 @ 24 fps`) en `336,9 s` con 2 workers, superado `qa.js` (`4320/4320`, `180,00 s`) y muxado `episodio-07-vecinos-7b.mp4` (`20,93 MB`, H.264 + AAC). Subido a Google Drive (`Los Vecinos del 7B`: `1LpjY8DiDVggreQPDqqz8GS_so8Xuj0Dp` / `episodio-01-el-sofa-prohibido.mp4`: `18Agr9kTm801Z4GHnNEgWifvjjg9rIUkP`).
+- **2026-12-13 (sincronización con `main` `11a7884`):** Actualizada la rama `arena/61086414-studio-ai` con `origin/main` (PR #16), revisada la hoja nueva de `agente-comedia/` y documentados los enlaces de Drive y posibles sinergias visuales en esta hoja.
