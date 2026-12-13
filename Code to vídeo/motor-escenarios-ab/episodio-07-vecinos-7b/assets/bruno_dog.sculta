@@ -1,0 +1,41 @@
+# Bruno (el perro cínico parlante con taza de café · estilo Brian Griffin en 3D realista suave)
+body = (
+  sphere(0.17, segs=14) | scale(0.95, 0.88, 1.38) | smooth() | move(0, 0, 0.54) |
+  add(cyl(0.065, 0.34, segs=10) | smooth() | move(-0.09, 0, 0.21)) |
+  add(cyl(0.065, 0.34, segs=10) | smooth() | move(0.09, 0, 0.21)) |
+  add(sphere(0.072, segs=8) | scale(0.8, 1.2, 0.6) | move(-0.09, -0.04, 0.04)) |
+  add(sphere(0.072, segs=8) | scale(0.8, 1.2, 0.6) | move(0.09, -0.04, 0.04)) |
+  add(cyl(0.028, 0.18, segs=8) | rot(-55, 0, 0) | move(0, 0.17, 0.38))
+) | mat("fur_white", color=(0.94, 0.93, 0.90), roughness=0.72)
+
+collar = torus(0.13, 0.025, segs=14) | smooth() | move(0, 0, 0.74) | mat("collar_red", color=(0.82, 0.16, 0.14), roughness=0.40)
+tag_gold = cyl(0.028, 0.014, segs=10) | rot(90, 0, 0) | move(0, -0.14, 0.70) | mat("brass_metal", color=(0.88, 0.72, 0.24), metallic=0.85, roughness=0.22)
+
+paw_l = (
+  sphere(0.050, segs=10) | move(-0.16, 0, 0.66) |
+  add(cyl(0.045, 0.24, segs=10) | move(-0.16, 0, 0.54)) |
+  add(sphere(0.048, segs=8) | move(-0.16, 0, 0.42))
+) | smooth() | mat("fur_white", color=(0.94, 0.93, 0.90), roughness=0.72)
+
+paw_r = (
+  sphere(0.050, segs=10) | move(0.16, 0, 0.66) |
+  add(cyl(0.045, 0.24, segs=10) | move(0.16, 0, 0.54)) |
+  add(sphere(0.048, segs=8) | move(0.16, 0, 0.42))
+) | smooth() | mat("fur_white", color=(0.94, 0.93, 0.90), roughness=0.72)
+
+mug_bruno = cyl(0.045, 0.095, segs=12) | smooth() | move(0.18, -0.07, 0.44) | mat("ceramic_mug", color=(0.24, 0.48, 0.68), roughness=0.22)
+
+head = (
+  sphere(0.155, segs=16) | scale(0.98, 0.96, 1.02) | smooth() | move(0, 0, 0.90) |
+  add(sphere(0.095, segs=14) | scale(0.95, 1.45, 0.78) | smooth() | move(0, -0.14, 0.87)) |
+  add(box(0.055, 0.04, 0.14) | bevel("all", 0.015) | smooth() | rot(0, -14, 0) | move(-0.14, 0.03, 0.88)) |
+  add(box(0.055, 0.04, 0.14) | bevel("all", 0.015) | smooth() | rot(0, 14, 0) | move(0.14, 0.03, 0.88))
+) | mat("fur_white", color=(0.94, 0.93, 0.90), roughness=0.72)
+
+nose_eyes = (
+  sphere(0.035, segs=10) | smooth() | move(0, -0.27, 0.89) |
+  add(sphere(0.015, segs=8) | move(-0.055, -0.145, 0.95)) |
+  add(sphere(0.015, segs=8) | move(0.055, -0.145, 0.95))
+) | mat("nose_black", color=(0.08, 0.08, 0.09), roughness=0.22)
+
+mouth_bruno = sphere(0.032, segs=10) | scale(1.25, 0.65, 0.35) | smooth() | move(0, -0.215, 0.825) | mat("mouth_dark", color=(0.24, 0.12, 0.12), roughness=0.45)

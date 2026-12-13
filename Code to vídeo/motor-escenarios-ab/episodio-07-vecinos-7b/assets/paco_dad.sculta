@@ -1,0 +1,51 @@
+# Paco (el padre · proporciones a lo Padre de Familia con acabado 3D suave realista)
+torso = (
+  sphere(0.30, segs=16) | scale(1.05, 0.92, 1.15) | move(0, 0, 1.05) |
+  add(sphere(0.25, segs=16) | scale(1.16, 0.88, 0.82) | move(0, 0, 1.24)) |
+  add(cyl(0.075, 0.16, segs=12) | move(0, 0, 1.40) | mat("skin_paco", color=(0.92, 0.72, 0.58), roughness=0.52))
+) | smooth() | mat("shirt_white", color=(0.95, 0.95, 0.93), roughness=0.78)
+
+belt = cyl(0.285, 0.06, segs=18) | scale(1.04, 0.92, 1.0) | move(0, 0, 0.85) | mat("leather_brown", color=(0.24, 0.14, 0.08), roughness=0.38)
+pants_pelvis = sphere(0.27, segs=16) | scale(1.05, 0.90, 0.65) | smooth() | move(0, 0, 0.74) | mat("pants_green", color=(0.18, 0.44, 0.24), roughness=0.76)
+
+leg_l = cyl(0.105, 0.62, segs=12) | smooth() | move(-0.14, 0, 0.39) | mat("pants_green", color=(0.18, 0.44, 0.24), roughness=0.76)
+leg_r = cyl(0.105, 0.62, segs=12) | smooth() | move(0.14, 0, 0.39) | mat("pants_green", color=(0.18, 0.44, 0.24), roughness=0.76)
+shoes_paco = (
+  box(0.14, 0.24, 0.09) | bevel("all", 0.025) | move(-0.14, -0.05, 0.045) |
+  add(box(0.14, 0.24, 0.09) | bevel("all", 0.025) | move(0.14, -0.05, 0.045))
+) | smooth() | mat("shoe_leather", color=(0.18, 0.12, 0.09), roughness=0.32)
+
+arm_l = (
+  sphere(0.082, segs=10) | move(-0.29, 0, 1.32) |
+  add(cyl(0.072, 0.38, segs=10) | move(-0.29, 0, 1.13)) |
+  add(sphere(0.070, segs=10) | move(-0.29, 0, 0.92))
+) | smooth() | mat("shirt_white", color=(0.95, 0.95, 0.93), roughness=0.78)
+
+arm_r = (
+  sphere(0.082, segs=10) | move(0.29, 0, 1.32) |
+  add(cyl(0.072, 0.38, segs=10) | move(0.29, 0, 1.13)) |
+  add(sphere(0.070, segs=10) | move(0.29, 0, 0.92))
+) | smooth() | mat("shirt_white", color=(0.95, 0.95, 0.93), roughness=0.78)
+
+head = (
+  sphere(0.20, segs=16) | scale(1.05, 0.95, 1.05) | smooth() | move(0, 0, 1.58) |
+  add(sphere(0.13, segs=12) | scale(1.15, 0.95, 0.65) | smooth() | move(0, -0.04, 1.44)) |
+  add(sphere(0.052, segs=10) | smooth() | move(0, -0.20, 1.57))
+) | mat("skin_paco", color=(0.92, 0.72, 0.58), roughness=0.50)
+
+hair_paco = sphere(0.195, segs=14) | scale(1.06, 0.98, 0.65) | smooth() | move(0, 0.02, 1.72) | mat("hair_brown", color=(0.24, 0.15, 0.09), roughness=0.68)
+
+eyes_paco = (
+  sphere(0.036, segs=10) | smooth() | move(-0.075, -0.18, 1.62) |
+  add(sphere(0.036, segs=10) | smooth() | move(0.075, -0.18, 1.62))
+) | mat("eye_white", color=(0.98, 0.98, 0.98), roughness=0.14)
+
+pupils_paco = (
+  sphere(0.016, segs=8) | move(-0.075, -0.21, 1.62) |
+  add(sphere(0.016, segs=8) | move(0.075, -0.21, 1.62)) |
+  add(torus(0.048, 0.008, segs=14) | rot(90, 0, 0) | move(-0.075, -0.205, 1.62)) |
+  add(torus(0.048, 0.008, segs=14) | rot(90, 0, 0) | move(0.075, -0.205, 1.62)) |
+  add(box(0.04, 0.01, 0.012) | move(0, -0.205, 1.62))
+) | mat("glasses_dark", color=(0.08, 0.08, 0.10), metallic=0.6, roughness=0.22)
+
+mouth_paco = sphere(0.040, segs=10) | scale(1.45, 0.55, 0.35) | smooth() | move(0, -0.188, 1.485) | mat("mouth_dark", color=(0.32, 0.14, 0.13), roughness=0.45)

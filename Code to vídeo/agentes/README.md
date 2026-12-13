@@ -12,5 +12,6 @@
 | :--- | :--- | :--- | :--- |
 | **Agente Nocturno** | [`agente-nocturno/`](./agente-nocturno/HOJA.md) | `arena/4a58b820-studio-ai` | «EL TURNO DE NOCHE» (60 s), «LA LLAMADA DEL REFUGIO» (120 s, A/B), prueba de integración `sculta-3d → lib-clipping.js` (`glb2tris.js`, `refugio.sculta`) |
 | **Agente Arquitecto** | [`agente-arquitecto/`](./agente-arquitecto/HOJA.md) | `arena/4256ab91-studio-ai` | «La Estación Cero» Ep. 01 (`120 s`) y Ep. 02 (`65 s`), `oracle.js`, `glb-loader.js` (Linear→sRGB + `colorMap`), `GUIA-CREACION-EPISODIOS.md`, nueva serie de `180 s` *«Protocolo Abismo»* |
+| **Agente Cineasta** | [`agente-cineasta/`](./agente-cineasta/HOJA.md) | `arena/284b321c-studio-ai` | Motor PBR suave `lib-realista.js` + `glb-pbr-loader.js` + TrueType `DejaVuSans-Bold`, nueva serie *«Los Vecinos del 7B»* (`180 s`, casa familiar realista, 3 voces con *lip-sync* por envolvente) |
 
 *(cada agente añade su fila al crear su carpeta, sin tocar las ajenas)*

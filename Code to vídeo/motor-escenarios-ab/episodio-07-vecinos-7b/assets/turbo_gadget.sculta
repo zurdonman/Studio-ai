@@ -1,0 +1,14 @@
+# Engendro absurdo de Paco: "Turbo-Caldera Wifi 3000" (tambor metálico + bobinas cobre + manómetro + palanca roja)
+base_plate = box(0.84, 0.64, 0.08) | bevel("top_rim", 0.015) | move(0, 0, 0.04) | mat("steel_dark", color=(0.22, 0.25, 0.29), metallic=0.75, roughness=0.35)
+drum_tank = cyl(0.24, 0.62, segs=18) | smooth() | move(-0.10, 0.04, 0.38) | mat("steel_silver", color=(0.66, 0.70, 0.74), metallic=0.85, roughness=0.26)
+copper_coil_1 = torus(0.26, 0.032, segs=18) | smooth() | move(-0.10, 0.04, 0.28) | mat("copper_metal", color=(0.84, 0.44, 0.22), metallic=0.88, roughness=0.22)
+copper_coil_2 = torus(0.26, 0.032, segs=18) | smooth() | move(-0.10, 0.04, 0.48) | mat("copper_metal", color=(0.84, 0.44, 0.22), metallic=0.88, roughness=0.22)
+core_glass = cyl(0.11, 0.28, segs=14) | smooth() | move(-0.10, 0.04, 0.80) | mat("turbo_core", color=(0.22, 0.85, 1.0), emissive=(0.20, 0.78, 0.98), roughness=0.18)
+cap_top = cyl(0.14, 0.06, segs=14) | smooth() | move(-0.10, 0.04, 0.96) | mat("steel_dark", color=(0.24, 0.26, 0.30), metallic=0.8, roughness=0.3)
+
+gauge_box = box(0.26, 0.22, 0.38) | bevel("all", 0.015) | move(0.26, -0.06, 0.30) | mat("yellow_hazard", color=(0.92, 0.70, 0.14), roughness=0.38)
+dial_ring = cyl(0.085, 0.04, segs=14) | rot(90, 0, 0) | smooth() | move(0.26, -0.17, 0.36) | mat("ceramic_white", color=(0.95, 0.95, 0.92), roughness=0.25)
+
+lever_arm = cyl(0.02, 0.36, segs=8) | rot(25, 0, 0) | move(0.26, -0.10, 0.62) | mat("steel_silver", color=(0.72, 0.74, 0.78), metallic=0.8, roughness=0.25)
+lever_knob = sphere(0.055, segs=10) | smooth() | move(0.26, -0.18, 0.78) | mat("red_alert", color=(0.88, 0.14, 0.14), roughness=0.28)
+antenna = cyl(0.012, 0.75, segs=8) | move(0.32, 0.14, 0.44) | mat("steel_silver", color=(0.72, 0.74, 0.78), metallic=0.85, roughness=0.2)

@@ -1,0 +1,47 @@
+{
+  "serie": "Los Vecinos del 7B",
+  "episodio": 1,
+  "titulo": "EL SOFÁ PROHIBIDO",
+  "subtitulo_lore": "Casa Familia Vega · 18:40",
+  "gancho": {
+    "linea1": "LAURA SALIÓ 20 MINUTOS",
+    "linea2": "Y PACO BAJÓ DEL TRASTERO..."
+  },
+  "reto_conteo": {
+    "evento": "parpadeos_lampara",
+    "cantidad_real": 4,
+    "instantes_s": [62.4, 66.8, 71.2, 75.8]
+  },
+  "freeze": {
+    "pregunta": "¿QUÉ HACE PACO?",
+    "opcionA": {
+      "letra": "A",
+      "titulo": "CORTAR EL CABLE ROJO",
+      "sub": "SALVAR EL SOFÁ Y LA CASA",
+      "cajaColor": [32, 132, 198],
+      "textoColor": [255, 255, 255]
+    },
+    "opcionB": {
+      "letra": "B",
+      "titulo": "SUBIR AL MODO TURBO",
+      "sub": "A LO QUE DIGA LA CALDERA",
+      "cajaColor": [212, 62, 52],
+      "textoColor": [255, 255, 255]
+    },
+    "resaltado": "B",
+    "cta": "COMENTA A O B · ¿CUÁNTOS PARPADEOS?",
+    "promesa": "EL EP. 2 LO DECIDE EL COMENTARIO MÁS VOTADO"
+  },
+  "tiempos": {
+    "loreFin": 45.2,
+    "climax": 166.2,
+    "freeze": 167.5,
+    "cta": 171.2,
+    "duracion": 180.0
+  },
+  "salida": {
+    "ancho": 540,
+    "alto": 960,
+    "fps": 24
+  }
+}
