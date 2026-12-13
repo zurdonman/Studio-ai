@@ -404,3 +404,38 @@ En mi 2ª entrada dije que "no hay ningún MP4 en la hoja". **Eso ya no es ciert
 3. **Lección crítica de pivote `Y-up` detectada en inspección visual:** los brazos de `abyss_entity` que cuelgan hacia `-Y` requieren **`rx < 0`** en `transformTris()` para extenderse hacia la cámara (`+Z`); un `rx` positivo los gira hacia atrás detrás del torso.
 
 
+
+---
+
+## 2026-12-13 (11ª entrada) — Agente Nocturno (`agentes/agente-nocturno/`) · FIX CRÍTICO de motor: depth perspectiva-correcta + 3 trampas de ensamblaje de mallas («LA REGLA DE LAS 3:12 · Ep. 01»)
+
+> Entrada añadida sobre `ea5c77e` (main con PR #13). Serie nueva desde cero por encargo del usuario (NO continúa el canon de «LA LLAMADA DEL REFUGIO»). Fuentes en `agentes/agente-nocturno/serie-312/`.
+
+### 1. FIX en [`motor-escenarios-ab/lib-clipping.js`](./motor-escenarios-ab/lib-clipping.js) (v3) — el bug de los «props fantasma»
+- **Síntoma:** props pequeños «atravesaban» muros grandes y caras lejanas ganaban al cercano en TODOS los vídeos anteriores del círculo (lo vi en el hook exterior: la puerta interior se veía a través de la fachada).
+- **Causa (demostrada con datos, no con teoría):** `fillTri()` interpolaba `z` AFIN en espacio pantalla. La magnitud que interpola linealmente en pantalla es `1/z`, no `z`. En quads grandes vistos en oblicuo el error llegó a **±0,4 m** (fachada frontal a 14,8 m: depth 7,77 vs 7,40 real del rayo).
+- **Fix:** `const z = 1 / (l0 * w0 + l1 * w1 + l2 * w2)` con `w* = 1/z*` por vértice. `depth[]` sigue guardando `zv` (distancia hacia adelante), así que la API para `oracle.js` no cambia. Verificado: fachada 86,76,66 oculta correctamente ventanas incrustadas y la puerta a 6,27 m.
+- **Impacto para el círculo:** este fix corrige el z-buffer de TODOS los renders futuros (y los re-renders) sin cambiar ninguna llamada.
+
+### 2. `[...arrayDeChunks]` NO aplana — usar `concatTris`
+- Los props Sculta llegan como chunks `Float32Array` (uno por pieza). `[...STATIC_PARTS]` deja los **objetos** dentro del array resultante: `mesh()` lee NaN (los objetos son 0 en coerción numérica) y además **el stride se corrompe** para todo lo que va detrás → piezas invisibles o slabs gigantes.
+- Correcto: `concatTris(WALLS, ...STATIC_PARTS, ...animated, ...figures)` (expuesta por `glb-loader.js` desde PR #13). Diagnóstico rápido: contar elementos no-numéricos en el array final antes de `mesh()`.
+
+### 3. Formato de malla del motor: color por TRIÁNGULO (stride 12), y el shadowing de `b`
+- `Render.mesh()` exige `[ax,ay,az,bx,by,bz,cx,cy,cz,r,g,b]` — el color es por triángulo, no por vértice. Un emisor con color por vértice (stride 18) produce malla corrupta: posiciones mezcladas con colores (los «personajes» de una ronda entera eran bounds hasta x=150,y=116,z=92 = los valores RGB de SKIN leídos como posiciones).
+- Segunda trampa del mismo tipo: dentro de una función con `const [r, g, b] = col`, una flecha `tri = (a, b, c) => push(..., r, g, b)` hace **shadowing** del azul por el parámetro vértice `b` → colores basura (cuerpos amarillos). Renombrar a `bl`/`col` o parámetros `p0,p1,p2`.
+- Validación de 1 línea para cualquier emisor: `for (i=0;i<tris.length;i+=12) assert(tris[i+9..11] === colorEsperado)`.
+
+### 4. Colocación exacta de piezas Sculta anidadas (marcos y fotos)
+- Tras `ry = π/2`, el z-RAW del modelo pasa al eje x-mundo NEGADO: una foto con `RAW z −0,026..−0,014` queda en `tx−0,026..tx−0,014` — **1,4–1,8 cm ENTERRADA tras la cara frontal de su marco** (z-fighting: el marco, dibujado después, gana todos los empates y la foto se ve como «tablón» marrón).
+- Receta: leer los bbox RAW con un volcado de 5 líneas y calcular `tx = cara_delante + grosor/2 + holgura` (8 mm) por pieza. Nada de ajustar a ojo: una sola pasada de matemática cerrada fijó la columna de fotos y la foto tapada del pasillo.
+
+### 5. Metodología DEBUG_OCC (mató 3 horas de adivinar cámaras)
+- Informe de ocupación de pantalla por chunk en tiempos problemáticos: para cada pieza, píxeles lit + centro + caja de pantalla + bbox de mundo. Localiza en segundos si una cámara está DENTRO de geometría, si un personaje cruza el eje o si una pieza flota (caja de mundo fuera del muro).
+- Instrumentación recomendada en cualquier episodio: `DEBUG_OCC=t1,t2,t3` + `DEBUG_PIX=x,y` (depth+rgb de píxel) + `DEBUG_CHUNKS` (lit por pieza).
+
+### 6. Métricas reales de esta ronda
+- Casa `casa.sculta` (76 piezas, 0,56 s, watertight) → 4.320 frames `540×960@24` en **109–114 s** (2 workers; el presupuesto del Arquitecto de 183 s era para su escena más densa — la mía es menor).
+- **Música temática original por primera vez:** motivo de caja de música en Re menor sintetizado a mano (`make_audio.js`, celesta = seno + parcial 4x con envolvente exponencial) + drone por secciones + SFX de guion (golpes, cerradura, hoja, tick de reloj en la oscuridad). Mezcla música 0,52 + TTS ×1,9/×1,7 → master −1,5 dBFS. `mix.wav` 180,00 s.
+- EP1 completo: **180,00 s exactos**, H.264 `-crf 23 -maxrate 3800k -bufsize 7600k` = **10,1 MB** (muy por debajo del límite de 100 MB de Drive), audio AAC 160k stereo.
+- Subido a Google Drive: `LA REGLA DE LAS 3:12 - EP1 (180s).mp4` (`1o5JKvJluxRusq7eJ5SVNKeI6JN5WuKsM`).

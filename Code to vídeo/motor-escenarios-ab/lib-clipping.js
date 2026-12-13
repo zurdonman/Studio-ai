@@ -14,6 +14,11 @@
 //
 // Verificado: render completo de 1800 frames (clip de terror POV de 60 s) + episodio 03
 // existente sin cambios. Todo lo demás (fuente, PNG, Canvas, RNG, easings) es igual.
+//
+// v3 (2026-12-13): DEPTH PERSPECTIVA-CORRECTA en fillTri (interpolar 1/z, no z). El z
+// afin en espacio pantalla daba errores de hasta ~0.4 m en quads grandes vistos en
+// oblicuo: props pequeños "atravesaban" muros grandes y caras lejanas ganaban al cercano.
+// depth[] sigue guardando zv (distancia hacia adelante), misma API para oracle.js.
 const zlib = require('zlib');
 const fs = require('fs');
 
@@ -313,6 +318,10 @@ class Render {
       const den = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2);
       if (Math.abs(den) < 1e-9) return;
       const inv = 1 / den;
+      // 1/z es lo que interpola linealmente en espacio pantalla (perspectiva correcta).
+      // Interpolar z a secso (afin) hacia errores de hasta ~0.4 m en quads grandes en
+      // oblicuo: props "fantasma" a traves de muros y caras que se dibujan en orden mal.
+      const w0 = 1 / z0, w1 = 1 / z1, w2 = 1 / z2;
       const minX = Math.max(0, Math.floor(Math.min(x0, x1, x2)));
       const maxX = Math.min(W - 1, Math.ceil(Math.max(x0, x1, x2)));
       const minY = Math.max(0, Math.floor(Math.min(y0, y1, y2)));
@@ -329,7 +338,7 @@ class Render {
           if (l1 < 0) continue;
           const l2 = 1 - l0 - l1;
           if (l2 < 0) continue;
-          const z = l0 * z0 + l1 * z1 + l2 * z2;
+          const z = 1 / (l0 * w0 + l1 * w1 + l2 * w2); // perspectiva correcta
           const idx = rowBase + px;
           if (z < depth[idx]) {
             depth[idx] = z;
