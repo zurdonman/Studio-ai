@@ -1,0 +1,560 @@
+[
+[
+0.4,
+2.2,
+"Esta es la casa de los Vega",
+"narrador"
+],
+[
+2.6,
+5.71,
+"Tres dormitorios, un jardín pequeño y una familia absolutamente normal",
+"narrador"
+],
+[
+8.31,
+5.3,
+"Está Marta, que dirige la familia como quien dirige un aeropuerto",
+"narrador"
+],
+[
+13.61,
+4.0,
+"Está Iván, que todavía cree que arregla las cosas",
+"narrador"
+],
+[
+17.61,
+4.08,
+"Está Lucía, dieciséis años, que no le importa nada",
+"narrador"
+],
+[
+21.69,
+2.77,
+"Y está Nico, doce, que lo oye todo",
+"narrador"
+],
+[
+24.46,
+5.06,
+"Todos los martes cenan juntos, aunque todavía no saben por qué",
+"narrador"
+],
+[
+30.6,
+2.03,
+"¡Llego, llego! Venía por el puente y había un camión",
+"ivan"
+],
+[
+32.63,
+2.14,
+"No, no he comprado el pan. El pan no estaba en la lista",
+"ivan"
+],
+[
+34.77,
+0.55,
+"La lista tenía",
+"ivan"
+],
+[
+35.31,
+1.05,
+"bueno, la lista la tenía tú",
+"ivan"
+],
+[
+36.36,
+1.29,
+"Yo lo del wifi lo he mirado, ¿eh?",
+"ivan"
+],
+[
+37.65,
+1.99,
+"El router está caliente. Eso significa que funciona",
+"ivan"
+],
+[
+39.64,
+0.39,
+"Es ciencia",
+"ivan"
+],
+[
+40.0,
+2.32,
+"La pizza está tibia porque has tardado once minutos",
+"marta"
+],
+[
+42.32,
+1.87,
+"No, no está fría. Está tibia. Es distinto",
+"marta"
+],
+[
+44.19,
+1.91,
+"Iván, cariño, la abuela ha vuelto a llamar",
+"marta"
+],
+[
+46.1,
+0.96,
+"Dice que hoy no viene",
+"marta"
+],
+[
+47.05,
+0.73,
+"Ha dicho, y cito",
+"marta"
+],
+[
+47.78,
+0.36,
+"no vengo",
+"marta"
+],
+[
+48.15,
+0.18,
+"Vale",
+"marta"
+],
+[
+48.33,
+1.32,
+"Lucía, el móvil en la mesa no",
+"marta"
+],
+[
+49.65,
+0.23,
+"Lucía",
+"marta"
+],
+[
+49.87,
+0.23,
+"Lucía",
+"marta"
+],
+[
+50.1,
+0.36,
+"Se llama",
+"marta"
+],
+[
+50.47,
+0.36,
+"se llama",
+"marta"
+],
+[
+61.33,
+1.59,
+"La pizza está tibia porque has tardado once minutos",
+"marta"
+],
+[
+62.92,
+1.27,
+"No, no está fría. Está tibia. Es distinto",
+"marta"
+],
+[
+64.19,
+1.31,
+"Iván, cariño, la abuela ha vuelto a llamar",
+"marta"
+],
+[
+65.5,
+0.65,
+"Dice que hoy no viene",
+"marta"
+],
+[
+66.15,
+0.5,
+"Ha dicho, y cito",
+"marta"
+],
+[
+66.65,
+0.25,
+"no vengo",
+"marta"
+],
+[
+66.9,
+0.12,
+"Vale",
+"marta"
+],
+[
+67.02,
+0.9,
+"Lucía, el móvil en la mesa no",
+"marta"
+],
+[
+67.92,
+0.16,
+"Lucía",
+"marta"
+],
+[
+68.08,
+0.16,
+"Lucía",
+"marta"
+],
+[
+68.23,
+0.25,
+"Se llama",
+"marta"
+],
+[
+68.48,
+0.25,
+"se llama",
+"marta"
+],
+[
+60.0,
+0.2,
+"Mamá",
+"nico"
+],
+[
+60.2,
+1.63,
+"El sótano está encendido otra vez",
+"nico"
+],
+[
+61.82,
+1.33,
+"Ya sé que no tenemos sótano",
+"nico"
+],
+[
+63.15,
+0.74,
+"Por eso lo digo",
+"nico"
+],
+[
+70.5,
+1.55,
+"Vale. Vale, mamá, ya lo dejo",
+"lucia"
+],
+[
+72.05,
+1.71,
+"Oye, hay un hombre en el jardín",
+"lucia"
+],
+[
+73.76,
+0.89,
+"Detrás del árbol",
+"lucia"
+],
+[
+74.65,
+2.27,
+"No, no está mirando la casa. Está mirando",
+"lucia"
+],
+[
+76.92,
+0.55,
+"la ventana",
+"lucia"
+],
+[
+77.47,
+3.1,
+"Sí, mamá, ya sé que son las ocho. Está oscuro a las ocho",
+"lucia"
+],
+[
+100.23,
+0.99,
+"La pizza está tibia porque has tardado once minutos",
+"marta"
+],
+[
+101.22,
+0.8,
+"No, no está fría. Está tibia. Es distinto",
+"marta"
+],
+[
+102.02,
+0.82,
+"Iván, cariño, la abuela ha vuelto a llamar",
+"marta"
+],
+[
+102.83,
+0.41,
+"Dice que hoy no viene",
+"marta"
+],
+[
+103.24,
+0.31,
+"Ha dicho, y cito",
+"marta"
+],
+[
+103.55,
+0.16,
+"no vengo",
+"marta"
+],
+[
+103.71,
+0.08,
+"Vale",
+"marta"
+],
+[
+103.78,
+0.56,
+"Lucía, el móvil en la mesa no",
+"marta"
+],
+[
+104.35,
+0.1,
+"Lucía",
+"marta"
+],
+[
+104.44,
+0.1,
+"Lucía",
+"marta"
+],
+[
+104.54,
+0.16,
+"Se llama",
+"marta"
+],
+[
+104.7,
+0.16,
+"se llama",
+"marta"
+],
+[
+96.0,
+0.95,
+"Última hora",
+"tv"
+],
+[
+96.95,
+11.37,
+"Los técnicos del ayuntamiento confirman que bajo las viviendas de esta calle no figura ningún sótano, buhardilla ni planta inferior",
+"tv"
+],
+[
+108.32,
+0.78,
+"Repetimos",
+"tv"
+],
+[
+109.1,
+2.26,
+"Bajo esta casa no hay nada",
+"tv"
+],
+[
+109.89,
+0.2,
+"Mamá",
+"nico"
+],
+[
+110.1,
+1.68,
+"El sótano está encendido otra vez",
+"nico"
+],
+[
+111.78,
+1.38,
+"Ya sé que no tenemos sótano",
+"nico"
+],
+[
+113.16,
+0.76,
+"Por eso lo digo",
+"nico"
+],
+[
+117.0,
+2.03,
+"¡Llego, llego! Venía por el puente y había un camión",
+"ivan"
+],
+[
+119.03,
+2.14,
+"No, no he comprado el pan. El pan no estaba en la lista",
+"ivan"
+],
+[
+121.17,
+0.55,
+"La lista tenía",
+"ivan"
+],
+[
+121.71,
+1.05,
+"bueno, la lista la tenía tú",
+"ivan"
+],
+[
+122.76,
+1.29,
+"Yo lo del wifi lo he mirado, ¿eh?",
+"ivan"
+],
+[
+124.05,
+1.99,
+"El router está caliente. Eso significa que funciona",
+"ivan"
+],
+[
+126.04,
+0.39,
+"Es ciencia",
+"ivan"
+],
+[
+160.85,
+1.01,
+"La pizza está tibia porque has tardado once minutos",
+"marta"
+],
+[
+161.86,
+0.81,
+"No, no está fría. Está tibia. Es distinto",
+"marta"
+],
+[
+162.67,
+0.83,
+"Iván, cariño, la abuela ha vuelto a llamar",
+"marta"
+],
+[
+163.5,
+0.42,
+"Dice que hoy no viene",
+"marta"
+],
+[
+163.92,
+0.32,
+"Ha dicho, y cito",
+"marta"
+],
+[
+164.23,
+0.16,
+"no vengo",
+"marta"
+],
+[
+164.39,
+0.08,
+"Vale",
+"marta"
+],
+[
+164.47,
+0.57,
+"Lucía, el móvil en la mesa no",
+"marta"
+],
+[
+165.05,
+0.1,
+"Lucía",
+"marta"
+],
+[
+165.14,
+0.1,
+"Lucía",
+"marta"
+],
+[
+165.24,
+0.16,
+"Se llama",
+"marta"
+],
+[
+165.4,
+0.16,
+"se llama",
+"marta"
+],
+[
+158.07,
+0.57,
+"Vale. Vale, mamá, ya lo dejo",
+"lucia"
+],
+[
+158.63,
+0.63,
+"Oye, hay un hombre en el jardín",
+"lucia"
+],
+[
+159.26,
+0.32,
+"Detrás del árbol",
+"lucia"
+],
+[
+159.58,
+0.83,
+"No, no está mirando la casa. Está mirando",
+"lucia"
+],
+[
+160.41,
+0.2,
+"la ventana",
+"lucia"
+],
+[
+160.62,
+1.13,
+"Sí, mamá, ya sé que son las ocho. Está oscuro a las ocho",
+"lucia"
+]
+]

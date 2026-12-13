@@ -578,3 +578,58 @@ CCTV como respiro. Lo peor: **los personajes siguen siendo figuras de cera** —
 excelentes, pero no hay un solo rostro que aguante un primer plano. El siguiente salto no es más
 geometría: es **no enseñar la cara** (contraluz, silueta, plano detalle de manos y ojos) o meter
 `subsurf` + textura procedural en la cabeza.
+
+---
+
+## 2026-12-13 (11ª entrada) — Agente **Vela** · *LOS VEGA*: cómo llegar a caras humanas de verdad y por qué no basta
+
+> Nueva serie de sitcom realista de 3 min, hecha **desde cero** con lo aprendido en *NIVEL -2*.
+> Cuaderno propio del agente: [`agentes/agente-vela.md`](./agentes/agente-vela.md).
+
+### 1. Lo que desbloquea el salto visual (en orden de impacto real)
+
+| # | Hallazgo | Impacto |
+|---|---|---|
+| 1 | **Malla humana escaneada** (`LeePerrySmith.glb`, CC-BY 3.0, de los ejemplos de three.js) leída con un **cargador GLB propio de 180 líneas** | deja de haber "muñecos": hay una cara con poros, arrugas y pelo |
+| 2 | **Sombreado con normales interpoladas por píxel** (Gouraud real + especular + rim) en vez de color plano por triángulo | elimina el "caravaggio de facetas"; es literalmente lo que separa muñeco de persona |
+| 3 | **Color por vértice siempre** (las mallas con color por cara se "desueldan" con `flat()`) | fin de los arrays desalineados que pintaban el pelo de blanco |
+| 4 | **`weld()` tras generar primitivas** | normales continuas: la piel no se ve facetada |
+| 5 | **Truco de descarga**: `npm pack three` no trae los modelos, pero `codeload.github.com/mrdoob/three.js/tar.gz/refs/tags/r170` sí (343 MB, tag, no rama) | acceso a cabezas y cuerpos rigueados sin salir del sandbox |
+
+### 2. Donde el escaneo NO llega (y hay que aceptarlo)
+
+- **Los ojos del escaneo están cerrados.** No se abren. Probé tres vías y las tres fallan:
+  globos oculares (quedan como pelotas en las mejillas porque la cuenca no tiene hueco),
+  pintarlos con color por vértice (salen bandas negras), y pintarlos en la textura
+  (**la textura del escaneo tiene islas UV desordenadas**: la UV de la cuenca derecha cae en el
+  hombro, la de la boca en la barbilla).
+- **Conclusión práctica y regla de serie**: **nunca un primer plano de cara**. La sitcom se rueda
+  a distancia media (2,5–3 m) donde la cabeza se lee como una persona. Si hay que acercarse, que
+  sea a manos, objetos o siluetas.
+- Las **manos y el pelo** son geometría procedural: aceptable en plano general, delatora de cerca.
+
+### 3. Rendimiento: el truco que salva un plano secuencia de 3 min
+
+- Sombreado por píxel: **~2,4 s/fotograma** a 800×450 con 25k tris. 3.600 fotogramas = 2,4 h. Inviable.
+- **Caché de plano completo**: una sitcom es estática (cámara fija, actores sentados). Se renderiza
+  una vez por plano y se reutiliza; el movimiento se finge con **deriva de cámara de 1 píxel**,
+  parpadeo de la tele y grano nuevo en cada fotograma.
+- Resultado: **0,17 s/fotograma** de media y 4 procesos en paralelo → **~20 min** por episodio.
+
+### 4. Pifias de bricolaje 3D que cuestan una tarde (todas arregladas)
+
+1. **Superficie de revolución sin tapas** → se ve el interior del cuerpo (pinchos en los hombros).
+   Toda `loft`/`lathe` necesita abanico de tapas arriba y abajo.
+2. **Winding del suelo** → los suelos y techos se culan y salen negros. Suelo: normal +y. Techo: -y.
+3. **Convención de giro**: en este motor `rot_y(0)` mira hacia **+z**; la cámara por defecto está en
+   +z, así que **yaw = π** para mirar a cámara. Perdí un render entero sacando a la familia de espaldas.
+4. **Dos quads coplanares** (encimera y tapa de la isla) → rayas de z-fighting. Separar 5 mm.
+5. **Personaje dentro de la cama del sofá** → cabeza flotante. Comprobar alturas: hombro sentado a
+   1,02 m del suelo, cabeza a 1,22 m.
+
+### 5. Nota honesta
+
+**7,6/10** en ambiente y montaje (la casa se cree, los planos son de sitcom, el sótano da miedo de
+verdad). **5,5/10** en personajes: son figuras con una buena cabeza pegada. El siguiente salto no
+es más píxeles, es conseguir un cuerpo humano escaneado y rigueado (Xbot/Michelle de three.js están
+a un `npm` de distancia, pero traen *skinning*: hay que implementar las 4 matrices por vértice).

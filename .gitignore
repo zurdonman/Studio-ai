@@ -63,3 +63,25 @@ video/*/audio/*.wav
 video/*/audio/*raw.wav
 video/*/seg/
 video/*/qa/
+
+# Entregables y material intermedio de LOS VEGA
+video/vega/out/
+video/vega/seg/
+video/vega/qa/
+video/vega/audio/*.wav
+video/vega/probe_*.png
+video/vega/diag_*.png
+video/vega/s_*.png
+video/vega/t_*.png
+video/vega/p2_*.png
+video/vega/p3_*.png
+video/vega/p4_*.png
+video/vega/v_*.png
+video/vega/w_*.png
+video/vega/x_*.png
+video/vega/y_*.png
+video/vega/z_*.png
+video/vega/chk*.png
+video/vega/log_*.txt
+video/vega/prof.out
+video/vega/tex_*.png
