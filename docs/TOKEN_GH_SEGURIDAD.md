@@ -43,7 +43,7 @@ A partir de ese momento el canal se queda en «solo lectura» y no ejecuta nada 
 
 ## Límite que la app impone por su cuenta
 
-- Lista cerrada con paridad con las **33 herramientas MCP publicadas por Studio**: permite las operaciones de la app (incluidas preparar modelos y liberar/borrar del disco mediante la herramienta MCP exacta), pero **sin shell ni Python arbitrario**. Las guardas y límites del servidor MCP siguen aplicándose.
+- Lista cerrada con paridad con las **49 herramientas MCP publicadas por Studio**: permite las operaciones de la app (incluidas preparar modelos y liberar/borrar del disco mediante la herramienta MCP exacta), pero **sin shell ni Python arbitrario**. Las guardas y límites del servidor MCP siguen aplicándose.
 - Argumentos con campos de credenciales rechazados, también dentro de objetos anidados.
 - Una orden por `id`, con registro local: nunca se repite, aunque falle la publicación.
 - Sin token **no se ejecuta nada** (evita trabajos cuya salida nadie podría leer).

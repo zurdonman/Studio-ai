@@ -18,6 +18,15 @@ Al seleccionar un perfil GPU en la interfaz, se activa el filtro estricto en Ví
 
 `gpu_tested=false`, `confidence=engineering_estimate` y `limits` hacen explícita la incertidumbre. Los números son presupuestos aproximados en GiB para valores predeterminados: ni picos medidos ni garantías de tiempo/calidad. La descarga real vuelve a comprobar el inventario de archivos y el espacio antes de bajar pesos.
 
+## Conexión desde un harness
+
+La guía extensa se sirve en `GET /mcp/guia` (alias `/mcp/skill.md`) y contiene ejemplos y manuales; su respuesta puede exceder el límite de salida de algunos agentes. Para obtener los datos indispensables sin truncamiento, usa el manifiesto autenticado y corto `GET /mcp/connect.json`. Incluye el endpoint MCP exacto de esta sesión, transporte `MCP Streamable HTTP`, métodos de autenticación, puente `stdio` preconfigurado y primera llamada. No deduzcas el host, el token ni los parámetros a partir de una salida truncada.
+
+- Harness con soporte HTTP: conecta al `mcp_endpoint` del manifiesto y autentica con `Authorization: Bearer <session-token>` o con `mcp_url_with_token`.
+- Harness local de terminal/Android: descarga `stdio_bridge.download_url` y arranca `python3 studio_mcp.py`; el puente viene preconfigurado para esta sesión.
+- En el primer uso ejecuta `studio_get_state_and_manual` con `include_recent_assets=true`.
+- `studio_get_workflow_preset` es obligatorio solo para escenas coherentes/multiplano, personajes recurrentes, diálogo o movimiento/avance; no para una generación aislada sin continuidad.
+
 ## 2. Primera acción del agente
 
 ```json

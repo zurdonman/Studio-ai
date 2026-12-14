@@ -5346,6 +5346,80 @@
     });
   });
 
+  // ── ComfyUI gestionado por Studio ──────────────────────────────────────────
+  async function refreshComfyStatus() {
+    const box = $("comfy-status");
+    if (!box) return;
+    try {
+      const status = await api("/api/comfy/status");
+      const startBtn = $("btn-comfy-start");
+      const stopBtn = $("btn-comfy-stop");
+      const frameWrap = $("comfy-frame-wrap");
+      const frame = $("comfy-frame");
+      const running = status.status === "running";
+      startBtn.disabled = ["installing", "starting"].includes(status.status);
+      stopBtn.disabled = !running;
+      box.textContent = running
+        ? (status.ui_available ? "✅ ComfyUI activo · nodos oficiales solamente · interfaz lista." : `⚠️ Motor activo; la interfaz no está disponible. ${status.ui_error || ""}`)
+        : status.status === "installing" ? "⏳ Instalando runtime ComfyUI fijado por Studio…"
+        : status.status === "starting" ? "⏳ Arrancando ComfyUI…"
+        : status.status === "error" ? `❌ ${status.error || "No se pudo iniciar ComfyUI."}`
+        : "ComfyUI está detenido. Al iniciarlo se prepara el runtime fijado por Studio; la primera vez puede tardar.";
+      if (running && status.ui_url) {
+        if (frame.src !== status.ui_url) frame.src = status.ui_url;
+        frameWrap.hidden = false;
+      } else {
+        frameWrap.hidden = true;
+        if (frame.src) frame.src = "about:blank";
+      }
+    } catch (e) {
+      box.textContent = `No se pudo consultar ComfyUI: ${e.message}`;
+    }
+  }
+
+  async function startComfyWorkspace() {
+    const button = $("btn-comfy-start");
+    button.disabled = true;
+    try {
+      const started = await api("/api/comfy/start", { method: "POST" });
+      if (started.job_id) {
+        let done = false;
+        while (!done) {
+          await new Promise(resolve => setTimeout(resolve, 2000));
+          const job = await api(`/api/jobs/${encodeURIComponent(started.job_id)}`);
+          const lastLog = (job.logs || []).slice(-1)[0];
+          if (lastLog?.message) $("comfy-status").textContent = lastLog.message;
+          done = ["completed", "failed", "cancelled"].includes(job.status);
+          if (job.status === "failed") throw new Error(job.error || "Falló el arranque de ComfyUI.");
+          if (job.status === "cancelled") throw new Error("Arranque de ComfyUI cancelado.");
+        }
+      }
+      toast("ComfyUI listo.", "success");
+    } catch (e) {
+      toast(e.message, "error");
+    } finally {
+      await refreshComfyStatus();
+    }
+  }
+
+  async function stopComfyWorkspace() {
+    try {
+      await api("/api/comfy/stop", { method: "POST" });
+      toast("ComfyUI detenido; su túnel efímero se cerró.", "info");
+    } catch (e) {
+      toast(e.message, "error");
+    } finally {
+      await refreshComfyStatus();
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    $("btn-comfy-start")?.addEventListener("click", startComfyWorkspace);
+    $("btn-comfy-stop")?.addEventListener("click", stopComfyWorkspace);
+    $("btn-comfy-refresh")?.addEventListener("click", refreshComfyStatus);
+    document.querySelector('[data-tab="tab-comfy"]')?.addEventListener("click", refreshComfyStatus);
+  });
+
   // ── Canal GitHub para agentes sin túnel (arena.ai) ───────────────────────────
   async function refreshGitHubChannel() {
     const status = $("ghc-status");

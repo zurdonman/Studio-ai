@@ -11,6 +11,8 @@ import uuid
 import zipfile
 from datetime import datetime
 from contextlib import asynccontextmanager
+
+import requests
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Literal
 
@@ -87,7 +89,7 @@ from studio.hardware import (
     request_colab_shutdown,
 )
 from studio import runtime_flags
-from studio import drive_storage, drive_agent_channel
+from studio import drive_storage, drive_agent_channel, comfy_workspace
 from studio.mcp_preferences import get_preferences, pending_questions, set_preferences
 from studio.jobs import job_manager, model_prepare_job_key
 from studio.mcp_server import mcp_router
@@ -130,6 +132,7 @@ async def studio_lifespan(_app: FastAPI):
     try:
         yield
     finally:
+        comfy_workspace.stop()
         drive_agent_channel.stop_worker()
         drive_storage.stop_worker()
         model_discovery.stop()
@@ -573,6 +576,57 @@ def api_drive_sync() -> Dict[str, Any]:
         return drive_storage.request_sync()
     except RuntimeError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.get("/api/comfy/status")
+def api_comfy_status() -> Dict[str, Any]:
+    return comfy_workspace.get_status(include_ui_url=True)
+
+
+@app.post("/api/comfy/start")
+def api_comfy_start() -> Dict[str, Any]:
+    return comfy_workspace.start_job()
+
+
+@app.post("/api/comfy/stop")
+def api_comfy_stop() -> Dict[str, Any]:
+    return comfy_workspace.stop()
+
+
+@app.get("/api/comfy/nodes")
+def api_comfy_nodes(query: str = "", limit: int = 40, offset: int = 0) -> Dict[str, Any]:
+    try:
+        return comfy_workspace.search_nodes(query, limit, offset)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except requests.RequestException as exc:
+        raise HTTPException(status_code=502, detail=f"ComfyUI no responde: {exc}") from exc
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/comfy/graph")
+def api_comfy_graph(req: Dict[str, Any]) -> Dict[str, Any]:
+    try:
+        return comfy_workspace.run_graph(req.get("graph"), str(req.get("client_id") or "studio-ui"))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except requests.RequestException as exc:
+        raise HTTPException(status_code=502, detail=f"ComfyUI no responde: {exc}") from exc
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/comfy/history/{prompt_id}")
+def api_comfy_history(prompt_id: str) -> Dict[str, Any]:
+    try:
+        return comfy_workspace.get_history(prompt_id)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except requests.RequestException as exc:
+        raise HTTPException(status_code=502, detail=f"ComfyUI no responde: {exc}") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.get("/api/memory/status")

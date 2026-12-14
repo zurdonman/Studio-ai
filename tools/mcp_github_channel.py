@@ -84,6 +84,22 @@ VERB_TO_TOOL = {
     "higgsfield_save_character": "studio_higgsfield_save_character",
     "higgsfield_director": "studio_higgsfield_director",
     "export_session_log": "studio_export_session_log",
+    "comfy_status": "studio_comfy_status",
+    "comfy_start": "studio_comfy_start",
+    "comfy_search_nodes": "studio_comfy_search_nodes",
+    "comfy_node_info": "studio_comfy_node_info",
+    "comfy_validate_graph": "studio_comfy_validate_graph",
+    "comfy_run_graph": "studio_comfy_run_graph",
+    "comfy_queue": "studio_comfy_queue",
+    "comfy_cancel_prompt": "studio_comfy_cancel_prompt",
+    "comfy_interrupt": "studio_comfy_interrupt",
+    "comfy_free_memory": "studio_comfy_free_memory",
+    "comfy_clear_queue": "studio_comfy_clear_queue",
+    "comfy_history": "studio_comfy_history",
+    "comfy_list_history": "studio_comfy_list_history",
+    "comfy_delete_history": "studio_comfy_delete_history",
+    "comfy_import_asset": "studio_comfy_import_asset",
+    "comfy_download_model": "studio_comfy_download_model",
 }
 ALLOWED_VERBS = set(VERB_TO_TOOL)
 

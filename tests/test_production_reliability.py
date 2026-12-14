@@ -630,12 +630,22 @@ def test_github_channel_only_runs_closed_verbs_and_never_forwards_credentials():
         "studio_lipsync_character", "studio_render_midi_synth", "studio_generate_id_lora_video",
         "studio_mix_music_tracks", "studio_mix_audio_tracks", "studio_higgsfield_presets_and_cast",
         "studio_higgsfield_save_character", "studio_higgsfield_director", "studio_export_session_log",
+        "studio_comfy_status", "studio_comfy_start", "studio_comfy_search_nodes", "studio_comfy_node_info",
+        "studio_comfy_validate_graph", "studio_comfy_run_graph", "studio_comfy_queue",
+        "studio_comfy_cancel_prompt", "studio_comfy_interrupt", "studio_comfy_free_memory", "studio_comfy_clear_queue",
+        "studio_comfy_history", "studio_comfy_list_history", "studio_comfy_delete_history",
+        "studio_comfy_import_asset", "studio_comfy_download_model",
     }
     assert set(ch.VERB_TO_TOOL.values()) == expected_tools
     mcp_source = (Path(__file__).resolve().parent.parent / "studio" / "mcp_server.py").read_text(encoding="utf-8")
     published_tools = set(re.findall(r'"name": "(studio_[a-z0-9_]+)"', mcp_source))
     published_tools.update(re.findall(r'tool\("(studio_[a-z0-9_]+)"', mcp_source))
     assert set(ch.VERB_TO_TOOL.values()) == published_tools
+    agent_guide = (Path(__file__).resolve().parent.parent / "docs" / "AGENT_GUIDE.md").read_text(encoding="utf-8")
+    for tool_name in expected_tools:
+        assert f"`{tool_name}`" in agent_guide
+    assert "studio_comfy_download_model" in agent_guide
+    assert "build.commit" in agent_guide
     preset_result = ch._compact({"ok": True, "plan": {"steps": [{"tool": "studio_generate_video"}]}},
                                 "get_workflow_preset")
     assert preset_result["plan"]["steps"][0]["tool"] == "studio_generate_video"
