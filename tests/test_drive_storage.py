@@ -96,6 +96,31 @@ def test_automatic_sync_skips_baseline_until_manual_copy(monkeypatch, tmp_path):
     assert (drive_root / "Studio outputs" / "images" / source.name).read_bytes() == b"old output"
 
 
+def test_shared_drive_shortcuts_are_visible_and_configurable(monkeypatch, tmp_path):
+    drive_root = _prepare(monkeypatch, tmp_path)
+    shortcut_target = drive_root.parent / ".shortcut-targets-by-id" / "shared-folder-id" / "Studio Agent Bridge"
+    for name in ("inbox", "processing", "results"):
+        (shortcut_target / name).mkdir(parents=True)
+    (drive_root / "Studio Agent Bridge").symlink_to(shortcut_target, target_is_directory=True)
+
+    folders = drive_storage.list_folders("")["folders"]
+    assert "Studio Agent Bridge" in folders
+    assert drive_storage.list_folders("Studio Agent Bridge")["folders"] == ["inbox", "processing", "results"]
+    assert drive_storage.configure("Studio Agent Bridge", auto_sync=False)["destination"] == "Studio Agent Bridge"
+    assert drive_storage._resolve_mydrive_folder("Studio Agent Bridge/inbox").is_dir()
+
+
+def test_arbitrary_symlink_outside_drive_is_not_listed_or_resolved(monkeypatch, tmp_path):
+    drive_root = _prepare(monkeypatch, tmp_path)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (drive_root / "outside-link").symlink_to(outside, target_is_directory=True)
+
+    assert "outside-link" not in drive_storage.list_folders("")["folders"]
+    with pytest.raises(ValueError):
+        drive_storage._resolve_mydrive_folder("outside-link")
+
+
 def test_drive_folder_paths_reject_traversal_and_absolute_paths():
     with pytest.raises(ValueError):
         drive_storage._safe_relative_folder("../outside")

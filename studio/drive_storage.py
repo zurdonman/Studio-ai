@@ -67,24 +67,48 @@ def _safe_relative_folder(value: str) -> str:
     return "/".join(path.parts)
 
 
+def _drive_shortcut_root() -> Path:
+    """Colab exposes shortcuts to Shared with me below this virtual mount path."""
+    return MYDRIVE.parent.resolve(strict=True) / ".shortcut-targets-by-id"
+
+
+def _is_within(path: Path, root: Path) -> bool:
+    return path == root or root in path.parents
+
+
+def _is_allowed_drive_path(path: Path, mydrive_root: Path) -> bool:
+    shortcut_root = _drive_shortcut_root()
+    return _is_within(path, mydrive_root) or _is_within(path, shortcut_root)
+
+
+def _is_visible_folder(child: Path, mydrive_root: Path) -> bool:
+    if child.name.startswith("."):
+        return False
+    try:
+        return child.is_dir() and _is_allowed_drive_path(child.resolve(strict=True), mydrive_root)
+    except (OSError, RuntimeError):
+        return False
+
+
 def _resolve_mydrive_folder(relative: str, create: bool = False) -> Path:
     clean = _safe_relative_folder(relative)
     root = MYDRIVE.resolve(strict=True)
     target = root
     for part in PurePosixPath(clean).parts if clean else ():
         target = target / part
-        if target.is_symlink():
-            raise ValueError("No se siguen enlaces simbólicos dentro de Drive.")
         if not target.exists():
             if not create:
                 raise FileNotFoundError("La carpeta seleccionada ya no existe en Drive.")
             target.mkdir()
-        if not target.is_dir():
+        resolved = target.resolve(strict=True)
+        # Permit only Colab-managed Drive shortcuts, never arbitrary symlinks out
+        # of the mounted Drive. Drive shortcuts resolve under this virtual folder.
+        if not _is_allowed_drive_path(resolved, root):
+            raise ValueError("La carpeta debe permanecer en Mi unidad o ser un acceso directo de Drive.")
+        if not resolved.is_dir():
             raise ValueError("La ruta seleccionada no es una carpeta.")
-    resolved = target.resolve(strict=True)
-    if resolved != root and root not in resolved.parents:
-        raise ValueError("La carpeta debe permanecer dentro de Mi unidad.")
-    return resolved
+        target = resolved
+    return target.resolve(strict=True)
 
 
 def request_mount() -> dict[str, Any]:
@@ -141,10 +165,8 @@ def list_folders(relative: str = "") -> dict[str, Any]:
     if not _is_mounted():
         raise RuntimeError("Conecta Google Drive primero.")
     folder = _resolve_mydrive_folder(relative, create=False)
-    names = sorted(
-        child.name for child in folder.iterdir()
-        if child.is_dir() and not child.is_symlink() and not child.name.startswith(".")
-    )
+    mydrive_root = MYDRIVE.resolve(strict=True)
+    names = sorted(child.name for child in folder.iterdir() if _is_visible_folder(child, mydrive_root))
     return {"ok": True, "path": _safe_relative_folder(relative), "folders": names}
 
 
@@ -231,8 +253,11 @@ def _sha256(path: Path) -> str:
 
 
 def _safe_output_target(dest_root: Path, relative: Path) -> Path:
-    root = MYDRIVE.resolve(strict=True)
-    target = dest_root
+    mydrive_root = MYDRIVE.resolve(strict=True)
+    base = dest_root.resolve(strict=True)
+    if not _is_allowed_drive_path(base, mydrive_root):
+        raise RuntimeError("La carpeta de destino no está dentro de Drive ni de un acceso directo válido.")
+    target = base
     for part in relative.parts[:-1]:
         target = target / part
         if target.is_symlink():
@@ -244,8 +269,8 @@ def _safe_output_target(dest_root: Path, relative: Path) -> Path:
     if target.is_symlink():
         raise RuntimeError("El archivo de destino es un enlace simbólico.")
     resolved_parent = target.parent.resolve(strict=True)
-    if resolved_parent != root and root not in resolved_parent.parents:
-        raise RuntimeError("La ruta de destino salió de Mi unidad.")
+    if not _is_within(resolved_parent, base):
+        raise RuntimeError("La ruta de destino salió de la carpeta seleccionada.")
     return target
 
 
