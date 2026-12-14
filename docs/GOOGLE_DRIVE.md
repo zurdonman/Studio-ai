@@ -22,6 +22,35 @@ Studio crea subcarpetas `images`, `videos`, `audio`, `montages`, `3d` y `worlds`
 
 La autorización usa `google.colab.drive.mount` desde el kernel de Colab, no una pantalla OAuth implementada por Studio. Studio no recibe contraseñas, refresh tokens ni códigos OAuth y no guarda credenciales de Google en el repositorio, preferencias, logs ni canal MCP. La autorización y montaje los administra Colab; la configuración local de Studio solo conserva la ruta relativa elegida, el interruptor de copia automática y recibos técnicos (tamaño/hash/nombre de los artefactos).
 
-La función requiere Google Colab y el lanzador `launch_colab.py` activo. En una ejecución local normal no habilita OAuth ni copia a Drive. No sincroniza entradas, modelos, logs ni metadatos; tampoco ofrece acceso a Drive al agente MCP. Mantén privado el enlace efímero de Studio: la interfaz está pensada para uso personal.
+La función requiere Google Colab y el lanzador `launch_colab.py` activo. En una ejecución local normal no habilita OAuth ni copia a Drive. El canal de órdenes es opt-in y solo ejecuta verbos de la allowlist MCP de Studio; no acepta shell, Python arbitrario ni credenciales en argumentos. Mantén privada la carpeta compartida y el enlace efímero de Studio: la interfaz está pensada para uso personal.
 
-Las pruebas locales cubren la copia simulada, el hash, los conflictos de nombre, el cambio de destino y la protección de rutas. No pueden validar el diálogo OAuth real ni el comportamiento del montaje FUSE; esos dos pasos requieren ejecutar la prueba en una sesión de Colab con tu cuenta.
+## Activar el canal privado de órdenes
+
+1. Guarda como destino la carpeta compartida que contiene directamente `inbox`, `processing` y `results`.
+2. En esta sección, verifica que el estado indique **Carpetas listas** y activa el canal. El proceso de Studio sondea la carpeta cada pocos segundos.
+3. Para una prueba inocua, crea en `inbox` un archivo JSON con un ID único (8–64 caracteres ASCII alfanuméricos, guion o guion bajo), por ejemplo:
+
+En una celda de Colab, ajusta `inbox` a la ruta real de la subcarpeta y ejecuta este código para generar timestamps vigentes y crear el archivo:
+
+```python
+from pathlib import Path
+import json, time
+
+inbox = Path("/content/drive/MyDrive/Studio Agent Bridge/inbox")  # ajusta la ruta si hace falta
+now = time.time()
+order = {
+    "schema": 1,
+    "id": "acceptance-state-001",
+    "verb": "get_state",
+    "args": {},
+    "created_at": now,
+    "expires_at": now + 300,
+}
+(inbox / f"{order['id']}.json").write_text(json.dumps(order), encoding="utf-8")
+```
+
+El ID debe ser único y el nombre del archivo debe coincidir exactamente con él. La orden reclamada pasa a `processing/`; el resultado correlacionado debe aparecer como `results/acceptance-state-001.json`. Comprueba que su `id` coincide y `status` sea `completed`. La repetición de un ID no vuelve a despachar la orden; si el proceso cae en un momento ambiguo, el estado se informa como `unknown` para priorizar no duplicar trabajos.
+
+Desactiva el canal cuando no lo uses. No pongas tokens, contraseñas ni otros secretos en los archivos de órdenes. Esta capa no concede al agente acceso general a Drive; solo procesa archivos del destino explícitamente seleccionado y verbos MCP permitidos.
+
+Las pruebas locales cubren la copia simulada, el hash, los conflictos de nombre, el cambio de destino y la protección de rutas. El canal de órdenes tiene pruebas locales para validación, correlación y no repetición. Ninguna de ellas puede validar el diálogo OAuth real ni el comportamiento del montaje FUSE: la prueba de aceptación anterior requiere Studio actualizado, la sesión de Colab y tu carpeta compartida.

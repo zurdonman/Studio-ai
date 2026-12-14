@@ -5165,6 +5165,29 @@
     }
   }
 
+  let driveAgentEnabled = false;
+
+  async function refreshDriveAgentStatus() {
+    const box = $("drive-agent-status");
+    const button = $("btn-drive-agent-toggle");
+    if (!box || !button) return;
+    try {
+      const status = await api("/api/drive/agent/status");
+      driveAgentEnabled = Boolean(status.enabled);
+      const ready = Boolean(status.folder_ready);
+      box.textContent = `${ready ? "✅ Carpetas listas" : "⚠️ No se detectan inbox, processing y results en el destino guardado"} · ${status.allowed_verbs_count || 0} herramientas permitidas · órdenes pendientes: ${status.inbox_count || 0}` +
+        (status.last_order_id ? ` · última orden: ${status.last_order_id}` : "") +
+        (status.last_error ? ` · aviso: ${status.last_error}` : "");
+      button.textContent = driveAgentEnabled ? "Desactivar canal de órdenes" : "Activar canal de órdenes";
+      button.disabled = !ready && !driveAgentEnabled;
+      button.classList.toggle("btn-primary", !driveAgentEnabled);
+      button.classList.toggle("btn-secondary", driveAgentEnabled);
+    } catch (e) {
+      box.textContent = `No se pudo consultar el canal: ${e.message}`;
+      button.disabled = true;
+    }
+  }
+
   async function refreshDriveStatus(loadFolders = false) {
     const box = $("drive-status-box");
     if (!box) return;
@@ -5197,6 +5220,7 @@
         recent.innerHTML = (st.recent || []).slice(-8).reverse().map(item =>
           `<div>${item.status === "copied" ? "✅" : "⚠️"} ${escapeHtml(item.filename || "archivo")} ${item.status === "copied" ? `→ ${escapeHtml(item.destination || "Drive")}` : `· ${escapeHtml(item.error || "copia pendiente")}`}</div>`
         ).join("");
+        await refreshDriveAgentStatus();
       }
       return st;
     } catch (e) {
@@ -5305,6 +5329,21 @@
     });
     $("btn-drive-save-settings")?.addEventListener("click", saveDriveSettings);
     $("btn-drive-sync-now")?.addEventListener("click", startDriveSync);
+    $("btn-drive-agent-toggle")?.addEventListener("click", async () => {
+      const button = $("btn-drive-agent-toggle");
+      button.disabled = true;
+      try {
+        const status = await api("/api/drive/agent/enabled", {
+          method: "POST", body: JSON.stringify({ enabled: !driveAgentEnabled }),
+        });
+        driveAgentEnabled = Boolean(status.enabled);
+        toast(driveAgentEnabled ? "Canal privado de órdenes activado." : "Canal de órdenes desactivado.", "success");
+      } catch (e) {
+        toast(e.message, "error");
+      } finally {
+        await refreshDriveAgentStatus();
+      }
+    });
   });
 
   // ── Canal GitHub para agentes sin túnel (arena.ai) ───────────────────────────

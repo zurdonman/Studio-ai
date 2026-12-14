@@ -87,7 +87,7 @@ from studio.hardware import (
     request_colab_shutdown,
 )
 from studio import runtime_flags
-from studio import drive_storage
+from studio import drive_storage, drive_agent_channel
 from studio.mcp_preferences import get_preferences, pending_questions, set_preferences
 from studio.jobs import job_manager, model_prepare_job_key
 from studio.mcp_server import mcp_router
@@ -106,6 +106,7 @@ STATIC_DIR = Path(__file__).resolve().parent / "studio" / "static"
 async def studio_lifespan(_app: FastAPI):
     model_discovery.start()
     memory_manager.start()
+    drive_agent_channel.start_worker()
     drive_storage.start_worker({
         "images": IMAGES_OUT_DIR,
         "videos": VIDEOS_OUT_DIR,
@@ -129,6 +130,7 @@ async def studio_lifespan(_app: FastAPI):
     try:
         yield
     finally:
+        drive_agent_channel.stop_worker()
         drive_storage.stop_worker()
         model_discovery.stop()
         memory_manager.stop()
@@ -512,6 +514,19 @@ def api_set_preferences(req: Dict[str, Any]) -> Dict[str, Any]:
 @app.get("/api/drive/status")
 def api_drive_status() -> Dict[str, Any]:
     return drive_storage.get_status()
+
+
+@app.get("/api/drive/agent/status")
+def api_drive_agent_status() -> Dict[str, Any]:
+    return drive_agent_channel.get_status()
+
+
+@app.post("/api/drive/agent/enabled")
+def api_drive_agent_enabled(req: Dict[str, Any]) -> Dict[str, Any]:
+    try:
+        return drive_agent_channel.set_enabled(bool(req.get("enabled", False)))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @app.post("/api/drive/mount")
