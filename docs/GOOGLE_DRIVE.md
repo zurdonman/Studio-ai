@@ -1,0 +1,27 @@
+# Guardado opcional de resultados en Google Drive (Colab)
+
+Studio conserva sus resultados en el disco local (`studio_data/outputs`). La integración de Drive es **opt-in** y hace una copia duradera desde Studio; no cambia la ubicación ni elimina los archivos locales.
+
+## Conectar y elegir destino
+
+1. Ejecuta Studio desde el lanzador del notebook `Studio_IA_Colab.ipynb` o desde la celda Python de arranque del README. La integración necesita que esa celda permanezca activa: el proceso padre del notebook atiende la autorización nativa de Colab.
+2. En la interfaz, pulsa **☁ Drive → Conectar Google Drive**. Completa el diálogo de autorización en la salida de la celda de Colab.
+3. Explora **Mi unidad**, abre la carpeta deseada o crea una nueva, pulsa **Usar carpeta abierta** y luego **Guardar destino**.
+4. Activa **Copiar automáticamente** si quieres que las salidas nuevas se copien tras terminar los trabajos. También puedes dejarlo apagado y pulsar **Copiar resultados existentes** manualmente.
+
+Studio crea subcarpetas `images`, `videos`, `audio`, `montages`, `3d` y `worlds` dentro del destino seleccionado. Solo copia archivos multimedia regulares; excluye archivos JSON de metadatos (pueden contener prompts u otra información privada), archivos temporales, modelos, subidas de entrada y pesos descargados.
+
+## Verificación y recuperación
+
+- El sincronizador espera a que la cola de trabajos de Studio quede inactiva, y después copia cada archivo a un nombre temporal en Drive.
+- Antes de publicar la copia compara tamaño y SHA-256; el archivo temporal solo pasa a su nombre final si la verificación coincide. Si ya hay un archivo distinto con ese nombre, Studio lo conserva y guarda la nueva copia con un sufijo hash.
+- El original local nunca se borra. Si Drive está desconectado, lleno o falla la verificación, Studio informa del fallo y conserva el original para reintentar. **No cierres/eliminies el runtime de Colab hasta que las copias aparezcan como verificadas**; los archivos locales del runtime son efímeros.
+- «Copiar resultados existentes» permite reintentar de forma explícita. La pantalla informa de copias completadas, pendientes y fallidas.
+
+## Autorización y privacidad
+
+La autorización usa `google.colab.drive.mount` desde el kernel de Colab, no una pantalla OAuth implementada por Studio. Studio no recibe contraseñas, refresh tokens ni códigos OAuth y no guarda credenciales de Google en el repositorio, preferencias, logs ni canal MCP. La autorización y montaje los administra Colab; la configuración local de Studio solo conserva la ruta relativa elegida, el interruptor de copia automática y recibos técnicos (tamaño/hash/nombre de los artefactos).
+
+La función requiere Google Colab y el lanzador `launch_colab.py` activo. En una ejecución local normal no habilita OAuth ni copia a Drive. No sincroniza entradas, modelos, logs ni metadatos; tampoco ofrece acceso a Drive al agente MCP. Mantén privado el enlace efímero de Studio: la interfaz está pensada para uso personal.
+
+Las pruebas locales cubren la copia simulada, el hash, los conflictos de nombre, el cambio de destino y la protección de rutas. No pueden validar el diálogo OAuth real ni el comportamiento del montaje FUSE; esos dos pasos requieren ejecutar la prueba en una sesión de Colab con tu cuenta.

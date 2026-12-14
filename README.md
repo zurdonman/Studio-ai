@@ -20,6 +20,8 @@ import os, subprocess, tempfile; repo=tempfile.mkdtemp(prefix="studio-ai-"); sub
 
 ## Qué incluye
 
+- **Guardado opcional en Google Drive desde Colab:** conecta Drive con la autorización nativa, explora o crea una carpeta y copia resultados con verificación SHA-256, conservando siempre el original local. [Guía, alcance y recuperación](docs/GOOGLE_DRIVE.md).
+
 1. **Imagen (Predeterminado: `Qwen-Image-Edit-2511 4-bit` + `LoRA Lightning 4 pasos`):**
    - Descarga y carga conjunta en un solo clic.
    - **Edición simple**, **Multi-Referencia (hasta 3 imágenes)**, **Inpainting pintando máscara con pincel** (con borde suavizado respetando el exterior al 100 %) y creación sobre lienzo limpio.
