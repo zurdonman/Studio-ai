@@ -4006,7 +4006,8 @@ def api_mcp_github_channel(request: Request) -> Dict[str, Any]:
         "last_poll": state.get("last_poll", 0),
         "last_error": state.get("last_error", ""),
         "token_source": channel.token_source(),
-        "limits": ("Lista cerrada de verbos: sin shell, sin descargas y sin borrar pesos. "
+        "limits": ("Lista cerrada en paridad con las 33 herramientas MCP de Studio; incluye preparar modelos "
+                   "y liberar/borrar del disco mediante acciones MCP exactas, nunca shell ni Python arbitrario. "
                    "El token de GitHub nunca sale de esta máquina."),
         "security": {
             "scope_needed": "Contents: read/write SOLO en este repositorio",
@@ -4080,11 +4081,17 @@ def api_mcp_pair(request: Request, c: str = "") -> Dict[str, Any]:
             "4) Para escribir órdenes hace falta un token de GitHub con Contents: read/write "
             "(lo aporta el usuario, nunca el servidor).",
         ],
-        "verbs": ["get_state", "get_workflow_preset", "get_work_state", "answer_preference",
-                  "generate_image", "generate_video", "generate_speech", "generate_ambience",
-                  "analyze_coherence", "lipsync", "render_montage", "wait_for_job",
-                  "export_session_log"],
-        "limits": "Sin shell, sin descargas y sin borrar pesos. Una orden por id.",
+        "verbs": [
+            "search_models", "inspect_model", "refresh_model_index", "model_index_status", "get_model_guide",
+            "get_state", "recommend_pipeline", "get_workflow_preset", "answer_preference", "ask_user",
+            "get_work_state", "list_models", "prepare_model", "free_memory_or_disk", "list_assets",
+            "upload_file_base64", "generate_image", "generate_video", "list_tts_voices", "generate_speech",
+            "render_montage", "wait_for_job", "analyze_coherence", "generate_ambience", "lipsync",
+            "render_midi_synth", "generate_id_lora_video", "mix_music_tracks", "mix_audio_tracks",
+            "higgsfield_presets_and_cast", "higgsfield_save_character", "higgsfield_director", "export_session_log",
+        ],
+        "limits": ("Paridad con las 33 herramientas MCP de Studio; sin shell ni Python arbitrario. "
+                   "Una orden por id; las guardas del servidor siguen vigentes."),
     }
     if c:
         try:
