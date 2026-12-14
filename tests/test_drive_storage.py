@@ -76,6 +76,26 @@ def test_changing_destination_copies_existing_outputs_to_new_folder(monkeypatch,
     assert drive_storage.get_status()["copied_count"] == 1
 
 
+def test_automatic_sync_skips_baseline_until_manual_copy(monkeypatch, tmp_path):
+    drive_root = _prepare(monkeypatch, tmp_path)
+    images = tmp_path / "outputs" / "images"
+    images.mkdir(parents=True)
+    source = images / "older.png"
+    source.write_bytes(b"old output")
+    signature = f"{source.stat().st_size}:{source.stat().st_mtime_ns}"
+    drive_storage.configure("Studio outputs", auto_sync=True)
+    drive_storage._write_json(drive_storage._drive_state_dir() / "sync.json", {
+        "receipts": {}, "recent": [], "failures": {},
+        "auto_baseline_initialized": True,
+        "auto_baseline": {f"images/{source.name}": signature},
+    })
+
+    assert drive_storage.sync_outputs({"images": images}, force=False) == 0
+    assert not (drive_root / "Studio outputs" / "images" / source.name).exists()
+    assert drive_storage.sync_outputs({"images": images}, force=True) == 1
+    assert (drive_root / "Studio outputs" / "images" / source.name).read_bytes() == b"old output"
+
+
 def test_drive_folder_paths_reject_traversal_and_absolute_paths():
     with pytest.raises(ValueError):
         drive_storage._safe_relative_folder("../outside")

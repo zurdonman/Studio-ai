@@ -355,14 +355,19 @@ def sync_outputs(output_dirs: dict[str, Path], *, force: bool = False) -> int:
         sync = _read_json(sync_path, {"receipts": {}, "recent": [], "failures": {}})
     receipts = sync.get("receipts", {})
     failures = sync.get("failures", {})
+    baseline = sync.get("auto_baseline", {})
     now = time.time()
     completed = 0
     destination = str(settings.get("destination", ""))
     candidates = list(_output_files(output_dirs))
-    sync["pending_count"] = sum(
-        1 for category, source, size, mtime_ns in candidates
-        if not _receipt_is_current(receipts.get(f"{category}/{source.name}", {}), f"{size}:{mtime_ns}", destination, category)
-    )
+    def needs_copy(category: str, source: Path, size: int, mtime_ns: int) -> bool:
+        key = f"{category}/{source.name}"
+        signature = f"{size}:{mtime_ns}"
+        if _receipt_is_current(receipts.get(key, {}), signature, destination, category):
+            return False
+        return bool(force or baseline.get(key) != signature)
+
+    sync["pending_count"] = sum(1 for category, source, size, mtime_ns in candidates if needs_copy(category, source, size, mtime_ns))
     with _LOCK:
         latest = _read_json(sync_path, {})
         latest["pending_count"] = sync["pending_count"]
@@ -372,6 +377,8 @@ def sync_outputs(output_dirs: dict[str, Path], *, force: bool = False) -> int:
         signature = f"{size}:{mtime_ns}"
         existing = receipts.get(key, {})
         if _receipt_is_current(existing, signature, destination, category):
+            continue
+        if not force and baseline.get(key) == signature:
             continue
         old_failure = failures.get(key, {})
         if not force and old_failure.get("signature") == signature and now < float(old_failure.get("retry_at", 0)):
@@ -405,9 +412,11 @@ def sync_outputs(output_dirs: dict[str, Path], *, force: bool = False) -> int:
     with _LOCK:
         final_state = _read_json(sync_path, {})
         final_receipts = final_state.get("receipts", {})
+        final_baseline = final_state.get("auto_baseline", {})
         final_state["pending_count"] = sum(
             1 for category, source, size, mtime_ns in candidates
             if not _receipt_is_current(final_receipts.get(f"{category}/{source.name}", {}), f"{size}:{mtime_ns}", destination, category)
+            and (force or final_baseline.get(f"{category}/{source.name}") != f"{size}:{mtime_ns}")
         )
         _write_json(sync_path, final_state)
     return completed
@@ -422,9 +431,22 @@ def _worker_loop(output_dirs: dict[str, Path], is_busy) -> None:
             settings = _read_json(_drive_state_dir() / "settings.json", {})
             if not (forced or settings.get("auto_sync")):
                 continue
+            if not _is_mounted():
+                continue
             # Wait for the complete app job queue to go idle; size stability alone is
             # not enough because a model can pause while writing a large output file.
             if is_busy and is_busy():
+                continue
+            if settings.get("auto_sync") and not forced and not state.get("auto_baseline_initialized"):
+                baseline = {
+                    f"{category}/{source.name}": f"{size}:{mtime_ns}"
+                    for category, source, size, mtime_ns in _output_files(output_dirs)
+                }
+                with _LOCK:
+                    state = _read_json(sync_path, {})
+                    state["auto_baseline"] = baseline
+                    state["auto_baseline_initialized"] = True
+                    _write_json(sync_path, state)
                 continue
             if forced:
                 with _LOCK:

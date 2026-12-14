@@ -9,7 +9,7 @@ Studio conserva sus resultados en el disco local (`studio_data/outputs`). La int
 3. Explora **Mi unidad**, abre la carpeta deseada o crea una nueva, pulsa **Usar carpeta abierta** y luego **Guardar destino**.
 4. Activa **Copiar automáticamente** si quieres que las salidas nuevas se copien tras terminar los trabajos. También puedes dejarlo apagado y pulsar **Copiar resultados existentes** manualmente.
 
-Studio crea subcarpetas `images`, `videos`, `audio`, `montages`, `3d` y `worlds` dentro del destino seleccionado. Solo copia archivos multimedia regulares; excluye archivos JSON de metadatos (pueden contener prompts u otra información privada), archivos temporales, modelos, subidas de entrada y pesos descargados.
+Studio crea subcarpetas `images`, `videos`, `audio`, `montages`, `3d` y `worlds` dentro del destino seleccionado. Al activar la sincronización automática, Studio toma una instantánea de lo que ya existía y copia solo resultados posteriores; pulsa **Copiar resultados existentes** para transferir los anteriores. Solo copia archivos multimedia regulares; excluye archivos JSON de metadatos (pueden contener prompts u otra información privada), archivos temporales, modelos, subidas de entrada y pesos descargados.
 
 ## Verificación y recuperación
 
