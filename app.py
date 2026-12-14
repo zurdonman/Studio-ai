@@ -11,6 +11,8 @@ import uuid
 import zipfile
 from datetime import datetime
 from contextlib import asynccontextmanager
+
+import requests
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Literal
 
@@ -87,6 +89,7 @@ from studio.hardware import (
     request_colab_shutdown,
 )
 from studio import runtime_flags
+from studio import drive_storage, drive_agent_channel, comfy_workspace
 from studio.mcp_preferences import get_preferences, pending_questions, set_preferences
 from studio.jobs import job_manager, model_prepare_job_key
 from studio.mcp_server import mcp_router
@@ -105,6 +108,15 @@ STATIC_DIR = Path(__file__).resolve().parent / "studio" / "static"
 async def studio_lifespan(_app: FastAPI):
     model_discovery.start()
     memory_manager.start()
+    drive_agent_channel.start_worker()
+    drive_storage.start_worker({
+        "images": IMAGES_OUT_DIR,
+        "videos": VIDEOS_OUT_DIR,
+        "audio": AUDIO_OUT_DIR,
+        "montages": MONTAGES_OUT_DIR,
+        "3d": MODELS_OUT_DIR,
+        "worlds": WORLDS_OUT_DIR,
+    }, is_busy=lambda: job_manager.active_count() > 0)
     # Canal de control por GitHub: puede tardar (Colab Secrets puede pedir permisos),
     # así que se hace en un hilo y NUNCA bloquea el arranque ni la interfaz.
     def _start_channel() -> None:
@@ -120,6 +132,9 @@ async def studio_lifespan(_app: FastAPI):
     try:
         yield
     finally:
+        comfy_workspace.stop()
+        drive_agent_channel.stop_worker()
+        drive_storage.stop_worker()
         model_discovery.stop()
         memory_manager.stop()
         memory_manager.unload_by_model_id("ltx-2.3-distilled-gguf-q4-experimental")
@@ -351,13 +366,22 @@ def _resolve_media_rel(rel: Optional[str]) -> Optional[Path]:
 
 def _count_unexported_outputs() -> int:
     last_ts = _export_tracker["last_export_ts"]
+    folders = {
+        "images": IMAGES_OUT_DIR,
+        "videos": VIDEOS_OUT_DIR,
+        "audio": AUDIO_OUT_DIR,
+        "montages": MONTAGES_OUT_DIR,
+        "3d": MODELS_OUT_DIR,
+        "worlds": WORLDS_OUT_DIR,
+    }
+    drive_verified = drive_storage.verified_output_keys(folders)
     count = 0
-    for folder in (IMAGES_OUT_DIR, VIDEOS_OUT_DIR, AUDIO_OUT_DIR, MONTAGES_OUT_DIR, MODELS_OUT_DIR, WORLDS_OUT_DIR):
+    for category, folder in folders.items():
         if not folder.exists():
             continue
         for fp in folder.iterdir():
-            if fp.is_file() and fp.suffix.lower() != ".json":
-                if fp.stat().st_mtime > last_ts:
+            if fp.is_file() and fp.suffix.lower() != ".json" and fp.stat().st_mtime > last_ts:
+                if f"{category}/{fp.name}" not in drive_verified:
                     count += 1
     return count
 
@@ -488,6 +512,121 @@ def api_get_preferences() -> Dict[str, Any]:
 def api_set_preferences(req: Dict[str, Any]) -> Dict[str, Any]:
     saved = set_preferences(req if isinstance(req, dict) else {})
     return {"ok": True, "preferences": saved, "pending_questions": pending_questions()}
+
+
+@app.get("/api/drive/status")
+def api_drive_status() -> Dict[str, Any]:
+    return drive_storage.get_status()
+
+
+@app.get("/api/drive/agent/status")
+def api_drive_agent_status() -> Dict[str, Any]:
+    return drive_agent_channel.get_status()
+
+
+@app.post("/api/drive/agent/enabled")
+def api_drive_agent_enabled(req: Dict[str, Any]) -> Dict[str, Any]:
+    try:
+        return drive_agent_channel.set_enabled(bool(req.get("enabled", False)))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.post("/api/drive/mount")
+def api_drive_mount() -> Dict[str, Any]:
+    try:
+        return drive_storage.request_mount()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/drive/folders")
+def api_drive_folders(path: str = "") -> Dict[str, Any]:
+    try:
+        return drive_storage.list_folders(path)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except (OSError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/drive/folders")
+def api_drive_create_folder(req: Dict[str, Any]) -> Dict[str, Any]:
+    try:
+        return drive_storage.create_folder(str(req.get("parent", "")), str(req.get("name", "")))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except (OSError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/drive/settings")
+def api_drive_settings(req: Dict[str, Any]) -> Dict[str, Any]:
+    try:
+        return drive_storage.configure(str(req.get("folder", "")), bool(req.get("auto_sync", False)))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except (OSError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/drive/sync")
+def api_drive_sync() -> Dict[str, Any]:
+    try:
+        return drive_storage.request_sync()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.get("/api/comfy/status")
+def api_comfy_status() -> Dict[str, Any]:
+    return comfy_workspace.get_status(include_ui_url=True)
+
+
+@app.post("/api/comfy/start")
+def api_comfy_start() -> Dict[str, Any]:
+    return comfy_workspace.start_job()
+
+
+@app.post("/api/comfy/stop")
+def api_comfy_stop() -> Dict[str, Any]:
+    return comfy_workspace.stop()
+
+
+@app.get("/api/comfy/nodes")
+def api_comfy_nodes(query: str = "", limit: int = 40, offset: int = 0) -> Dict[str, Any]:
+    try:
+        return comfy_workspace.search_nodes(query, limit, offset)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except requests.RequestException as exc:
+        raise HTTPException(status_code=502, detail=f"ComfyUI no responde: {exc}") from exc
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/comfy/graph")
+def api_comfy_graph(req: Dict[str, Any]) -> Dict[str, Any]:
+    try:
+        return comfy_workspace.run_graph(req.get("graph"), str(req.get("client_id") or "studio-ui"))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except requests.RequestException as exc:
+        raise HTTPException(status_code=502, detail=f"ComfyUI no responde: {exc}") from exc
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/comfy/history/{prompt_id}")
+def api_comfy_history(prompt_id: str) -> Dict[str, Any]:
+    try:
+        return comfy_workspace.get_history(prompt_id)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except requests.RequestException as exc:
+        raise HTTPException(status_code=502, detail=f"ComfyUI no responde: {exc}") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.get("/api/memory/status")

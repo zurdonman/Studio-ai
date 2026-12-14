@@ -7,8 +7,9 @@ la celda de Colab, sondea un fichero de órdenes en el repositorio y ejecuta las
 herramientas MCP en proceso (sin pasar por la red ni por el túnel).
 
 Seguridad:
-  - Solo ejecuta VERBOS PERMITIDOS (lista cerrada). Nada de shell, nada de
-    descargas de modelos ni borrado de pesos: esas herramientas NO están.
+  - Expone por una lista cerrada todas las herramientas MCP públicas de Studio,
+    incluida la preparación y liberación de modelos; no ofrece shell ni Python
+    arbitrario. Las acciones conservan las guardas y confirmaciones del servidor.
   - Solo lee el fichero de órdenes de la rama configurada y del repositorio
     configurado.
   - Escribe resultados en `state/channel/resultados.json`, sin credenciales.
@@ -47,37 +48,60 @@ DEFAULT_RESULTS = "state/channel/resultados.json"
 HEARTBEAT_SECONDS = 600
 
 # Lista CERRADA de verbos. Si una orden pide otra cosa, se rechaza y se reporta.
-ALLOWED_VERBS = {
-    "get_state",
-    "get_workflow_preset",
-    "get_work_state",
-    "answer_preference",
-    "generate_image",
-    "generate_video",
-    "generate_speech",
-    "generate_ambience",
-    "analyze_coherence",
-    "lipsync",
-    "render_montage",
-    "wait_for_job",
-    "export_session_log",
-}
-
+# Superficie completa de herramientas MCP de Studio. Es una allowlist explícita:
+# nunca se admite shell, Python arbitrario ni una herramienta que el servidor no publique.
 VERB_TO_TOOL = {
+    "search_models": "studio_search_models",
+    "inspect_model": "studio_inspect_model",
+    "refresh_model_index": "studio_refresh_model_index",
+    "model_index_status": "studio_model_index_status",
+    "get_model_guide": "studio_get_model_guide",
     "get_state": "studio_get_state_and_manual",
+    "recommend_pipeline": "studio_recommend_pipeline",
     "get_workflow_preset": "studio_get_workflow_preset",
-    "get_work_state": "studio_get_work_state",
     "answer_preference": "studio_answer_preference",
+    "ask_user": "studio_ask_user",
+    "get_work_state": "studio_get_work_state",
+    "list_models": "studio_list_models",
+    "prepare_model": "studio_prepare_model",
+    "free_memory_or_disk": "studio_free_memory_or_disk",
+    "list_assets": "studio_list_assets",
+    "upload_file_base64": "studio_upload_file_base64",
     "generate_image": "studio_generate_or_edit_image",
     "generate_video": "studio_generate_video",
+    "list_tts_voices": "studio_list_tts_voices",
     "generate_speech": "studio_generate_speech",
-    "generate_ambience": "studio_generate_music_or_sfx",
-    "analyze_coherence": "studio_analyze_coherence",
-    "lipsync": "studio_lipsync_character",
     "render_montage": "studio_render_montage",
     "wait_for_job": "studio_wait_for_job",
+    "analyze_coherence": "studio_analyze_coherence",
+    "generate_ambience": "studio_generate_music_or_sfx",
+    "lipsync": "studio_lipsync_character",
+    "render_midi_synth": "studio_render_midi_synth",
+    "generate_id_lora_video": "studio_generate_id_lora_video",
+    "mix_music_tracks": "studio_mix_music_tracks",
+    "mix_audio_tracks": "studio_mix_audio_tracks",
+    "higgsfield_presets_and_cast": "studio_higgsfield_presets_and_cast",
+    "higgsfield_save_character": "studio_higgsfield_save_character",
+    "higgsfield_director": "studio_higgsfield_director",
     "export_session_log": "studio_export_session_log",
+    "comfy_status": "studio_comfy_status",
+    "comfy_start": "studio_comfy_start",
+    "comfy_search_nodes": "studio_comfy_search_nodes",
+    "comfy_node_info": "studio_comfy_node_info",
+    "comfy_validate_graph": "studio_comfy_validate_graph",
+    "comfy_run_graph": "studio_comfy_run_graph",
+    "comfy_queue": "studio_comfy_queue",
+    "comfy_cancel_prompt": "studio_comfy_cancel_prompt",
+    "comfy_interrupt": "studio_comfy_interrupt",
+    "comfy_free_memory": "studio_comfy_free_memory",
+    "comfy_clear_queue": "studio_comfy_clear_queue",
+    "comfy_history": "studio_comfy_history",
+    "comfy_list_history": "studio_comfy_list_history",
+    "comfy_delete_history": "studio_comfy_delete_history",
+    "comfy_import_asset": "studio_comfy_import_asset",
+    "comfy_download_model": "studio_comfy_download_model",
 }
+ALLOWED_VERBS = set(VERB_TO_TOOL)
 
 # Nunca se reenvían campos de credencial.
 FORBIDDEN_ARGS = {"token", "authorization", "hf_token", "password", "api_key"}
@@ -241,9 +265,17 @@ def _dispatch(verb: str, args: Dict[str, Any], base: str, token: str,
     gobernanza de memoria. Importarlo en este proceso crearía una segunda cola
     invisible y duplicaría el modelo en RAM.
     """
-    clean = {k: v for k, v in args.items() if k.lower() not in FORBIDDEN_ARGS}
-    if clean != args:
+    def contains_secret_key(value: Any) -> bool:
+        if isinstance(value, dict):
+            return any(str(key).lower() in FORBIDDEN_ARGS or contains_secret_key(item)
+                       for key, item in value.items())
+        if isinstance(value, list):
+            return any(contains_secret_key(item) for item in value)
+        return False
+
+    if contains_secret_key(args):
         raise ValueError("argumento prohibido en la orden")
+    clean = args
     if not session.get("ready"):
         _rpc(base, token, {"jsonrpc": "2.0", "id": 1, "method": "initialize",
                            "params": {"protocolVersion": "2025-03-26", "capabilities": {},
@@ -379,9 +411,18 @@ def run_once(repo: str, orders_path: str, results_path: str, token: str, dry_run
     return 0
 
 
-DIAGNOSTIC_KEYS = ("ok", "status", "job_id", "error_code", "error", "progress_pct",
-                   "elapsed_seconds", "rel_path", "filename", "media_url", "model_id",
-                   "video_submode")
+DIAGNOSTIC_KEYS = (
+    "ok", "status", "job_id", "error_code", "error", "progress_pct",
+    "elapsed_seconds", "rel_path", "filename", "media_url", "model_id",
+    "video_submode", "count", "models", "assets", "voices", "recommendation",
+    "recommended_arguments", "alternatives", "assessment", "plan", "presets",
+    "phases", "steps", "settings", "definition", "loader_contract", "metadata_only",
+    "automatic_weight_downloads", "uri", "markdown", "character", "characters",
+    "deleted", "action", "freed_gb", "disk_gb", "available", "items", "tracks",
+    "instrument", "size_kb", "duration_seconds", "width", "height", "fps",
+    "shots_count", "type", "created_at", "message", "warnings", "results",
+    "total", "query", "category", "gpu_profile", "compatible", "response",
+)
 
 # Límite de tamaño de lo que se publica: el buzón es un JSON en un repo, no un log.
 MAX_PUBLISHED_CHARS = 12000
@@ -423,19 +464,47 @@ def _summarize_state(out: Dict[str, Any]) -> Dict[str, Any]:
     return summary
 
 
+def _bounded_payload(value: Any, depth: int = 0) -> Any:
+    """Conserva datos útiles para el agente sin publicar blobs ni respuestas enormes."""
+    if depth >= 6:
+        return "[límite de profundidad]"
+    if isinstance(value, dict):
+        out: Dict[str, Any] = {}
+        for idx, (key, item) in enumerate(value.items()):
+            if idx >= 60:
+                out["_truncated_keys"] = len(value) - idx
+                break
+            if str(key).lower() in FORBIDDEN_ARGS:
+                continue
+            out[str(key)] = _bounded_payload(item, depth + 1)
+        return out
+    if isinstance(value, list):
+        kept = [_bounded_payload(item, depth + 1) for item in value[:12]]
+        if len(value) > 12:
+            kept.append({"_truncated_items": len(value) - 12})
+        return kept
+    if isinstance(value, str):
+        if len(value) > 1200:
+            return value[:1200] + f"… [recortado; {len(value)} caracteres]"
+        return value
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    return str(value)[:1200]
+
+
 def _compact(out: Dict[str, Any], verb: str = "") -> Dict[str, Any]:
-    """Resultado legible sin volcar prompts enteros ni credenciales... pero sin cegar."""
+    """Resultado legible y acotado, suficiente para encadenar las herramientas MCP."""
     result = out.get("result") if isinstance(out.get("result"), dict) else {}
     merged = {**out, **result}
-    compact = {k: merged[k] for k in DIAGNOSTIC_KEYS if k in merged}
+    compact = {k: _bounded_payload(merged[k]) for k in DIAGNOSTIC_KEYS if k in merged}
     if verb == "get_state":
-        compact["state"] = _summarize_state(merged)
+        compact["state"] = _bounded_payload(_summarize_state(merged))
     elif verb == "get_workflow_preset":
         plan = merged.get("plan") if isinstance(merged.get("plan"), dict) else {}
-        compact["plan_keys"] = sorted(plan.keys())[:20]
+        compact["plan"] = _bounded_payload(plan)
         for key in ("phases", "steps", "video_lora_id", "mode", "submode"):
             if key in merged:
-                compact[key] = merged[key]
+                compact[key] = _bounded_payload(merged[key])
     text = json.dumps(compact, ensure_ascii=False)
     if len(text) > MAX_PUBLISHED_CHARS:
         compact = {"ok": compact.get("ok", True), "truncated": True,

@@ -601,8 +601,9 @@ def test_credits_are_labelled_as_an_estimate_and_autoshutdown_fires():
 
 
 def test_github_channel_only_runs_closed_verbs_and_never_forwards_credentials():
-    """El canal ejecuta verbos permitidos; el resto se rechaza y no toca nada."""
+    """El canal expone todas las herramientas MCP y rechaza shell/credenciales."""
     import importlib.util
+    import re
     from pathlib import Path
 
     path = Path(__file__).resolve().parent.parent / "tools" / "mcp_github_channel.py"
@@ -610,11 +611,44 @@ def test_github_channel_only_runs_closed_verbs_and_never_forwards_credentials():
     ch = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(ch)
 
-    # La lista es cerrada y NO incluye nada destructivo ni descargas.
+    # Paridad con las herramientas MCP de Studio, pero nunca shell arbitrario.
     assert "generate_video" in ch.ALLOWED_VERBS
-    for forbidden in ("prepare_model", "free_memory_or_disk", "delete_model", "shell", "download"):
+    assert "prepare_model" in ch.ALLOWED_VERBS
+    assert "free_memory_or_disk" in ch.ALLOWED_VERBS  # acción exacta, gobernada por MCP
+    for forbidden in ("delete_model", "shell", "run_python", "download"):
         assert forbidden not in ch.ALLOWED_VERBS
     assert set(ch.ALLOWED_VERBS) == set(ch.VERB_TO_TOOL)
+    expected_tools = {
+        "studio_search_models", "studio_inspect_model", "studio_refresh_model_index",
+        "studio_model_index_status", "studio_get_model_guide",
+        "studio_get_state_and_manual", "studio_recommend_pipeline", "studio_get_workflow_preset",
+        "studio_answer_preference", "studio_ask_user", "studio_get_work_state", "studio_list_models",
+        "studio_prepare_model", "studio_free_memory_or_disk", "studio_list_assets",
+        "studio_upload_file_base64", "studio_generate_or_edit_image", "studio_generate_video",
+        "studio_list_tts_voices", "studio_generate_speech", "studio_render_montage",
+        "studio_wait_for_job", "studio_analyze_coherence", "studio_generate_music_or_sfx",
+        "studio_lipsync_character", "studio_render_midi_synth", "studio_generate_id_lora_video",
+        "studio_mix_music_tracks", "studio_mix_audio_tracks", "studio_higgsfield_presets_and_cast",
+        "studio_higgsfield_save_character", "studio_higgsfield_director", "studio_export_session_log",
+        "studio_comfy_status", "studio_comfy_start", "studio_comfy_search_nodes", "studio_comfy_node_info",
+        "studio_comfy_validate_graph", "studio_comfy_run_graph", "studio_comfy_queue",
+        "studio_comfy_cancel_prompt", "studio_comfy_interrupt", "studio_comfy_free_memory", "studio_comfy_clear_queue",
+        "studio_comfy_history", "studio_comfy_list_history", "studio_comfy_delete_history",
+        "studio_comfy_import_asset", "studio_comfy_download_model",
+    }
+    assert set(ch.VERB_TO_TOOL.values()) == expected_tools
+    mcp_source = (Path(__file__).resolve().parent.parent / "studio" / "mcp_server.py").read_text(encoding="utf-8")
+    published_tools = set(re.findall(r'"name": "(studio_[a-z0-9_]+)"', mcp_source))
+    published_tools.update(re.findall(r'tool\("(studio_[a-z0-9_]+)"', mcp_source))
+    assert set(ch.VERB_TO_TOOL.values()) == published_tools
+    agent_guide = (Path(__file__).resolve().parent.parent / "docs" / "AGENT_GUIDE.md").read_text(encoding="utf-8")
+    for tool_name in expected_tools:
+        assert f"`{tool_name}`" in agent_guide
+    assert "studio_comfy_download_model" in agent_guide
+    assert "build.commit" in agent_guide
+    preset_result = ch._compact({"ok": True, "plan": {"steps": [{"tool": "studio_generate_video"}]}},
+                                "get_workflow_preset")
+    assert preset_result["plan"]["steps"][0]["tool"] == "studio_generate_video"
 
     # Un argumento con credencial se rechaza ANTES de hablar con el servidor.
     sent = []
@@ -625,6 +659,13 @@ def test_github_channel_only_runs_closed_verbs_and_never_forwards_credentials():
         ch._dispatch("get_state", {"include_recent_assets": True, "token": "st_mcp_x"},
                      "http://127.0.0.1:7860", "t", session)
         raise AssertionError("debía rechazar el token")
+    except ValueError:
+        pass
+    assert sent == []
+    try:
+        ch._dispatch("generate_image", {"lora_scales": {"token": "st_mcp_nested"}},
+                     "http://127.0.0.1:7860", "t", session)
+        raise AssertionError("debía rechazar credenciales también en objetos anidados")
     except ValueError:
         pass
     assert sent == []

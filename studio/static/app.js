@@ -5136,6 +5136,290 @@
 
   // El cableado de los botones del canal vive en un listener propio (al final del
   // fichero) para que un fallo en cualquier otra carga de init() no los deje muertos.
+  // ── Google Drive nativo de Colab ────────────────────────────────────────────
+  let driveBrowsePath = "";
+  let driveDestination = "";
+  let drivePollTimer = null;
+
+  function drivePathLabel(path) {
+    return path ? `Mi unidad/${path}` : "Mi unidad (raíz)";
+  }
+
+  async function loadDriveFolders(path = driveBrowsePath) {
+    const list = $("drive-folder-list");
+    if (!list) return;
+    try {
+      const result = await api(`/api/drive/folders?path=${encodeURIComponent(path)}`);
+      driveBrowsePath = result.path || "";
+      $("drive-folder-path").textContent = driveBrowsePath || "(raíz)";
+      const folders = result.folders || [];
+      list.innerHTML = folders.length
+        ? folders.map(name => `<button type="button" class="btn btn-ghost btn-sm" data-drive-folder="${escapeHtml(name)}">📁 ${escapeHtml(name)}</button>`).join("")
+        : '<span class="muted">No hay subcarpetas en esta ubicación.</span>';
+      list.querySelectorAll("[data-drive-folder]").forEach(button => button.addEventListener("click", () => {
+        driveBrowsePath = [driveBrowsePath, button.dataset.driveFolder].filter(Boolean).join("/");
+        loadDriveFolders(driveBrowsePath);
+      }));
+    } catch (e) {
+      list.textContent = e.message;
+    }
+  }
+
+  let driveAgentEnabled = false;
+
+  async function refreshDriveAgentStatus() {
+    const box = $("drive-agent-status");
+    const button = $("btn-drive-agent-toggle");
+    if (!box || !button) return;
+    try {
+      const status = await api("/api/drive/agent/status");
+      driveAgentEnabled = Boolean(status.enabled);
+      const ready = Boolean(status.folder_ready);
+      box.textContent = `${ready ? "✅ Carpetas listas" : "⚠️ No se detectan inbox, processing y results en el destino guardado"} · ${status.allowed_verbs_count || 0} herramientas permitidas · órdenes pendientes: ${status.inbox_count || 0}` +
+        (status.last_order_id ? ` · última orden: ${status.last_order_id}` : "") +
+        (status.last_error ? ` · aviso: ${status.last_error}` : "");
+      button.textContent = driveAgentEnabled ? "Desactivar canal de órdenes" : "Activar canal de órdenes";
+      button.disabled = !ready && !driveAgentEnabled;
+      button.classList.toggle("btn-primary", !driveAgentEnabled);
+      button.classList.toggle("btn-secondary", driveAgentEnabled);
+    } catch (e) {
+      box.textContent = `No se pudo consultar el canal: ${e.message}`;
+      button.disabled = true;
+    }
+  }
+
+  async function refreshDriveStatus(loadFolders = false) {
+    const box = $("drive-status-box");
+    if (!box) return;
+    try {
+      const st = await api("/api/drive/status");
+      if (!st.available) {
+        box.textContent = "La integración de montaje está disponible dentro de Google Colab. Fuera de Colab puedes seguir usando la descarga ZIP.";
+      } else if (st.mounted) {
+        box.textContent = `✅ Google Drive conectado · destino guardado: ${st.configured ? drivePathLabel(st.destination) : "sin elegir"} · copia automática ${st.auto_sync ? "activada" : "desactivada"}.`;
+      } else if (st.mount_status === "requested") {
+        box.textContent = "🔐 Solicitud enviada. Completa la autorización nativa que aparece en la salida de la celda de Colab; no cierres esa celda.";
+      } else if (st.mount_status === "error") {
+        box.textContent = `⚠️ ${st.mount_error || "No se pudo montar Drive."} Puedes volver a intentarlo.`;
+      } else {
+        box.textContent = "Drive todavía no está conectado. Al pulsar conectar, Google Colab solicitará autorización.";
+      }
+      $("drive-setup").hidden = !st.mounted;
+      if (st.mounted) {
+        if (loadFolders) {
+          driveDestination = st.destination || "";
+          driveBrowsePath = driveDestination;
+          $("drive-auto-sync").checked = Boolean(st.auto_sync);
+          $("drive-selected-folder").textContent = drivePathLabel(driveDestination);
+          await loadDriveFolders(driveBrowsePath);
+        }
+        const summary = $("drive-sync-summary");
+        summary.textContent = `Copias verificadas: ${st.copied_count || 0} · pendientes: ${st.pending_count || 0} · fallidas: ${st.failed_count || 0}` +
+          (st.last_sync_at ? ` · última actividad ${new Date(st.last_sync_at * 1000).toLocaleTimeString()}` : "");
+        const recent = $("drive-recent-list");
+        recent.innerHTML = (st.recent || []).slice(-8).reverse().map(item =>
+          `<div>${item.status === "copied" ? "✅" : "⚠️"} ${escapeHtml(item.filename || "archivo")} ${item.status === "copied" ? `→ ${escapeHtml(item.destination || "Drive")}` : `· ${escapeHtml(item.error || "copia pendiente")}`}</div>`
+        ).join("");
+        await refreshDriveAgentStatus();
+      }
+      return st;
+    } catch (e) {
+      box.textContent = `No se pudo consultar Drive: ${e.message}`;
+      return null;
+    }
+  }
+
+  async function connectDrive() {
+    const button = $("btn-drive-connect");
+    const box = $("drive-status-box");
+    button.disabled = true;
+    box.textContent = "Enviando solicitud al kernel de Colab…";
+    try {
+      await api("/api/drive/mount", { method: "POST" });
+      box.textContent = "Solicitud enviada. Completa la autorización de Drive en la salida de la celda Colab.";
+      for (let i = 0; i < 240; i++) {
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        const st = await refreshDriveStatus(false);
+        if (st && st.mounted) {
+          await refreshDriveStatus(true);
+          toast("Google Drive conectado.", "success");
+          return;
+        }
+        if (st && st.mount_status === "error") return;
+      }
+      box.textContent = "La autorización sigue pendiente. Completa el diálogo de Colab y pulsa «Actualizar estado».";
+    } catch (e) {
+      box.textContent = e.message;
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function saveDriveSettings() {
+    try {
+      await api("/api/drive/settings", {
+        method: "POST",
+        body: JSON.stringify({ folder: driveDestination, auto_sync: $("drive-auto-sync").checked }),
+      });
+      toast("Destino de Google Drive guardado.", "success");
+      await refreshDriveStatus(false);
+    } catch (e) {
+      toast(e.message, "error");
+      $("drive-status-box").textContent = e.message;
+    }
+  }
+
+  async function createDriveFolder() {
+    const input = $("drive-new-folder-name");
+    try {
+      const result = await api("/api/drive/folders", {
+        method: "POST", body: JSON.stringify({ parent: driveBrowsePath, name: input.value }),
+      });
+      input.value = "";
+      driveBrowsePath = result.path;
+      driveDestination = result.path;
+      $("drive-selected-folder").textContent = drivePathLabel(driveDestination);
+      await loadDriveFolders(driveBrowsePath);
+      toast("Carpeta creada y seleccionada.", "success");
+    } catch (e) {
+      toast(e.message, "error");
+    }
+  }
+
+  async function startDriveSync() {
+    try {
+      const st = await api("/api/drive/status");
+      if (!st.configured) throw new Error("Selecciona y guarda una carpeta de destino antes de copiar.");
+      if (driveDestination !== (st.destination || "") || $("drive-auto-sync").checked !== Boolean(st.auto_sync)) {
+        throw new Error("Has cambiado el destino o la copia automática; guarda los ajustes primero.");
+      }
+      await api("/api/drive/sync", { method: "POST" });
+      toast("Copia de resultados en cola. La página conserva los archivos locales.", "success");
+      setTimeout(() => refreshDriveStatus(false), 1500);
+    } catch (e) {
+      toast(e.message, "error");
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    const modal = $("drive-modal");
+    $("btn-open-drive-modal")?.addEventListener("click", async () => {
+      modal.hidden = false;
+      await refreshDriveStatus(true);
+      if (drivePollTimer) clearInterval(drivePollTimer);
+      drivePollTimer = setInterval(() => { if (!modal.hidden) refreshDriveStatus(false); }, 5000);
+    });
+    $("btn-close-drive-modal")?.addEventListener("click", () => {
+      modal.hidden = true;
+      if (drivePollTimer) clearInterval(drivePollTimer);
+      drivePollTimer = null;
+    });
+    $("btn-drive-connect")?.addEventListener("click", connectDrive);
+    $("btn-drive-refresh")?.addEventListener("click", () => refreshDriveStatus(true));
+    $("btn-drive-up")?.addEventListener("click", () => {
+      driveBrowsePath = driveBrowsePath.split("/").slice(0, -1).join("/");
+      loadDriveFolders(driveBrowsePath);
+    });
+    $("btn-drive-create-folder")?.addEventListener("click", createDriveFolder);
+    $("drive-new-folder-name")?.addEventListener("keydown", event => { if (event.key === "Enter") createDriveFolder(); });
+    $("btn-drive-select-current")?.addEventListener("click", () => {
+      driveDestination = driveBrowsePath;
+      $("drive-selected-folder").textContent = drivePathLabel(driveDestination);
+      toast("Carpeta seleccionada. Pulsa «Guardar destino» para aplicarla.", "info");
+    });
+    $("btn-drive-save-settings")?.addEventListener("click", saveDriveSettings);
+    $("btn-drive-sync-now")?.addEventListener("click", startDriveSync);
+    $("btn-drive-agent-toggle")?.addEventListener("click", async () => {
+      const button = $("btn-drive-agent-toggle");
+      button.disabled = true;
+      try {
+        const status = await api("/api/drive/agent/enabled", {
+          method: "POST", body: JSON.stringify({ enabled: !driveAgentEnabled }),
+        });
+        driveAgentEnabled = Boolean(status.enabled);
+        toast(driveAgentEnabled ? "Canal privado de órdenes activado." : "Canal de órdenes desactivado.", "success");
+      } catch (e) {
+        toast(e.message, "error");
+      } finally {
+        await refreshDriveAgentStatus();
+      }
+    });
+  });
+
+  // ── ComfyUI gestionado por Studio ──────────────────────────────────────────
+  async function refreshComfyStatus() {
+    const box = $("comfy-status");
+    if (!box) return;
+    try {
+      const status = await api("/api/comfy/status");
+      const startBtn = $("btn-comfy-start");
+      const stopBtn = $("btn-comfy-stop");
+      const frameWrap = $("comfy-frame-wrap");
+      const frame = $("comfy-frame");
+      const running = status.status === "running";
+      startBtn.disabled = ["installing", "starting"].includes(status.status);
+      stopBtn.disabled = !running;
+      box.textContent = running
+        ? (status.ui_available ? "✅ ComfyUI activo · nodos oficiales solamente · interfaz lista." : `⚠️ Motor activo; la interfaz no está disponible. ${status.ui_error || ""}`)
+        : status.status === "installing" ? "⏳ Instalando runtime ComfyUI fijado por Studio…"
+        : status.status === "starting" ? "⏳ Arrancando ComfyUI…"
+        : status.status === "error" ? `❌ ${status.error || "No se pudo iniciar ComfyUI."}`
+        : "ComfyUI está detenido. Al iniciarlo se prepara el runtime fijado por Studio; la primera vez puede tardar.";
+      if (running && status.ui_url) {
+        if (frame.src !== status.ui_url) frame.src = status.ui_url;
+        frameWrap.hidden = false;
+      } else {
+        frameWrap.hidden = true;
+        if (frame.src) frame.src = "about:blank";
+      }
+    } catch (e) {
+      box.textContent = `No se pudo consultar ComfyUI: ${e.message}`;
+    }
+  }
+
+  async function startComfyWorkspace() {
+    const button = $("btn-comfy-start");
+    button.disabled = true;
+    try {
+      const started = await api("/api/comfy/start", { method: "POST" });
+      if (started.job_id) {
+        let done = false;
+        while (!done) {
+          await new Promise(resolve => setTimeout(resolve, 2000));
+          const job = await api(`/api/jobs/${encodeURIComponent(started.job_id)}`);
+          const lastLog = (job.logs || []).slice(-1)[0];
+          if (lastLog?.message) $("comfy-status").textContent = lastLog.message;
+          done = ["completed", "failed", "cancelled"].includes(job.status);
+          if (job.status === "failed") throw new Error(job.error || "Falló el arranque de ComfyUI.");
+          if (job.status === "cancelled") throw new Error("Arranque de ComfyUI cancelado.");
+        }
+      }
+      toast("ComfyUI listo.", "success");
+    } catch (e) {
+      toast(e.message, "error");
+    } finally {
+      await refreshComfyStatus();
+    }
+  }
+
+  async function stopComfyWorkspace() {
+    try {
+      await api("/api/comfy/stop", { method: "POST" });
+      toast("ComfyUI detenido; su túnel efímero se cerró.", "info");
+    } catch (e) {
+      toast(e.message, "error");
+    } finally {
+      await refreshComfyStatus();
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    $("btn-comfy-start")?.addEventListener("click", startComfyWorkspace);
+    $("btn-comfy-stop")?.addEventListener("click", stopComfyWorkspace);
+    $("btn-comfy-refresh")?.addEventListener("click", refreshComfyStatus);
+    document.querySelector('[data-tab="tab-comfy"]')?.addEventListener("click", refreshComfyStatus);
+  });
+
   // ── Canal GitHub para agentes sin túnel (arena.ai) ───────────────────────────
   async function refreshGitHubChannel() {
     const status = $("ghc-status");

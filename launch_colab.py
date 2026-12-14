@@ -458,8 +458,17 @@ def main() -> None:
     retry = TunnelRetry(PORT, diagnostics)
     retry_at = time.monotonic() + TUNNEL_RETRY_INITIAL_SECONDS if not cf_url and platform.system().lower() == "linux" else float("inf")
     last_sample = 0.0
+    drive_request_file = data_dir / "state" / "drive" / "mount_request.json"
     try:
         while server_proc.poll() is None:
+            # Google OAuth must run in this notebook-kernel process, not the web child.
+            # The Studio UI writes a one-shot request; this loop surfaces Colab's native auth UI.
+            if drive_request_file.is_file():
+                try:
+                    from studio.drive_storage import process_mount_request
+                    process_mount_request()
+                except Exception as exc:
+                    diagnostics.write("server.log", f"Drive mount bridge error: {type(exc).__name__}\n")
             if time.monotonic() - last_sample >= 3:
                 diagnostics.sample(server_proc.pid, cf_proc.pid if cf_proc else None)
                 last_sample = time.monotonic()

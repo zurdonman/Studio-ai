@@ -1638,6 +1638,32 @@ def test_termux_agent_guide_link_and_preconfigured_bridge(temp_studio_env, monke
     assert "st_mcp_termux777" in r_guide.text
     assert "--cli studio_generate_video" in r_guide.text
     assert "wan21-vace-14b-fp8" in r_guide.text
+    assert "/mcp/connect.json?token=st_mcp_termux777" in r_guide.text
+
+    # El manifiesto corto conserva el endpoint/transporte/primera llamada aunque la guía extensa se trunque.
+    assert client.get("/mcp/connect.json").status_code == 401
+    manifest_resp = client.get("/mcp/connect.json?token=st_mcp_termux777")
+    assert manifest_resp.status_code == 200
+    manifest = manifest_resp.json()
+    assert manifest["transport"] == "MCP Streamable HTTP"
+    assert manifest["mcp_url_with_token"] == "http://testserver/mcp?token=st_mcp_termux777"
+    assert manifest["first_tool_call"] == {
+        "name": "studio_get_state_and_manual", "arguments": {"include_recent_assets": True}
+    }
+    assert manifest["workflow_preset"]["tool"] == "studio_get_workflow_preset"
+    assert "coherent multi-shot" in manifest["workflow_preset"]["required_for"]
+    assert "not_required_for" in manifest["workflow_preset"]
+    assert manifest["tool_discovery"]["method"] == "tools/list"
+    assert manifest["repository"]["slug"] == "zurdonman/Studio-ai"
+    assert manifest["repository"]["source_guide_url"].endswith("/mcp/agent-guide.md?token=st_mcp_termux777")
+
+    assert client.get("/mcp/agent-guide.md").status_code == 401
+    codebase_guide = client.get("/mcp/agent-guide.md?token=st_mcp_termux777")
+    assert codebase_guide.status_code == 200
+    assert "studio_comfy_download_model" in codebase_guide.text
+    assert "studio_get_state_and_manual" in codebase_guide.text
+    assert "studio_mcp.py" in codebase_guide.text
+    assert "tools/list" in codebase_guide.text
 
     # `/mcp/bridge.py?token=...` incrusta URL y token automáticamente para uso directo en Termux
     r_br = client.get("/mcp/bridge.py?token=st_mcp_termux777")

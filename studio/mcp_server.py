@@ -135,6 +135,8 @@ def get_mcp_connection_details(request: Optional[Request] = None) -> Dict[str, A
     bridge_url = f"{pub}/mcp/bridge.py"
     bridge_preconfigured_url = f"{pub}/mcp/bridge.py?token={tok}" if tok else bridge_url
     agent_guide_url = f"{pub}/mcp/guia?token={tok}" if tok else f"{pub}/mcp/guia"
+    connection_manifest_url = f"{pub}/mcp/connect.json?token={tok}" if tok else f"{pub}/mcp/connect.json"
+    codebase_guide_url = f"{pub}/mcp/agent-guide.md?token={tok}" if tok else f"{pub}/mcp/agent-guide.md"
 
     tok_arg = f" --token {tok}" if tok else ""
     auth_hdr = f' --header "Authorization: Bearer {tok}"' if tok else ""
@@ -185,6 +187,8 @@ def get_mcp_connection_details(request: Optional[Request] = None) -> Dict[str, A
         "mcp_endpoint": mcp_http_url,
         "mcp_url_with_token": mcp_url_with_token,
         "agent_guide_url": agent_guide_url,
+        "connection_manifest_url": connection_manifest_url,
+        "codebase_guide_url": codebase_guide_url,
         "bridge_script_url": bridge_url,
         "bridge_preconfigured_url": bridge_preconfigured_url,
         "token_required": bool(tok),
@@ -437,6 +441,15 @@ MCP_SERVER_INSTRUCTIONS += """
    - El oráculo actual comprueba capacidad, RAM, disco, precisión y dependencias; puede devolver `no_compatible_recipe`. Sus diagnósticos prevalecen sobre tablas de tiempos/minutos orientativas, que NO son benchmarks.
    - `studio_refresh_model_index` actualiza SOLO metadatos, manualmente o cada intervalo configurado. NO descarga pesos, instala paquetes, actualiza recetas ni ejecuta Python remoto. Las importaciones manuales sin receta se conservan como candidatos no ejecutables.
    - Una caché offline no se llama búsqueda en vivo. License/gated desconocido permanece desconocido; token presente no acredita acceso a pesos. Si faltan librerías/clases, reparar/reiniciar; no bajar modelos alternativos en cascada.
+
+8. ESPACIO COMFYUI INTEGRADO (CONTROL NATIVO COMPLETO, NODOS OFICIALES SOLAMENTE):
+   - El MCP opera el mismo servidor ComfyUI oficial que alimenta la pestaña visual. Consulta `studio_comfy_status`; `studio_comfy_start` instala/arranca la revisión fijada. Si devuelve `job_id`, espera ese trabajo.
+   - Descubre todos los nodos integrados con `studio_comfy_search_nodes` usando `offset` para paginar y `studio_comfy_node_info` para consultar el esquema completo. Puedes importar activos existentes de Studio con `studio_comfy_import_asset` y descargar modelos/configs de HF a `models/comfyui` con `studio_comfy_download_model` (archivos exactos, revisión fijada, solo formatos no ejecutables, límite de espacio).
+   - Los artefactos de modelos del catálogo de Studio se exponen a ComfyUI por rutas compartidas, sin duplicarlos. Un archivo arbitrario descargado para ComfyUI solo puede ejecutarse en los motores de Studio si hay una receta Studio compatible; no inventes cargadores.
+   - Descarga un repositorio HF solo si el usuario pide ese modelo; revisa licencia/acceso, rutas exactas y espacio disponible, fija el commit informado por la herramienta y espera su job_id. Nunca descargues archivos Python, extensiones ni checkpoints basados en pickle.
+   - Primero valida grafos con `studio_comfy_validate_graph`; solo al solicitar ejecución usa `studio_comfy_run_graph` (máximo 128 nodos y 512 KiB). Sigue resultados y rutas de salida con `studio_comfy_history` o `studio_comfy_list_history`.
+   - `studio_comfy_queue` consulta la cola; `studio_comfy_cancel_prompt` cancela atómicamente un prompt por ID; `studio_comfy_interrupt` solicita detener el activo; `studio_comfy_clear_queue` borra solo pendientes y exige confirm=true; `studio_comfy_free_memory` libera recursos solo del runtime ComfyUI. `studio_comfy_delete_history` borra un registro, nunca sus archivos de salida.
+   - No instales ni cargues extensiones/nodos comunitarios. Los nodos API oficiales de Comfy pueden llamar servicios externos y generar costes: no los ejecutes salvo petición/autorización explícita del usuario; nunca incluyas credenciales en argumentos MCP.
 """
 
 # Static recipes are documentation of contracts, not GPU certification or timings.
@@ -1670,6 +1683,101 @@ def _build_mcp_tools_schema() -> List[Dict[str, Any]]:
             },
         },
         {
+            "name": "studio_comfy_status",
+            "description": "Estado del espacio ComfyUI aislado de Studio; solo nodos integrados oficiales.",
+            "inputSchema": {"type": "object", "properties": {}},
+        },
+        {
+            "name": "studio_comfy_start",
+            "description": "Inicia el runtime oficial ComfyUI fijado por Studio y devuelve un job_id para esperar.",
+            "inputSchema": {"type": "object", "properties": {}},
+        },
+        {
+            "name": "studio_comfy_search_nodes",
+            "description": "Busca y pagina todos los nodos integrados oficiales disponibles en ComfyUI, con sus entradas y salidas. No instala extensiones.",
+            "inputSchema": {"type": "object", "properties": {
+                "query": {"type": "string"}, "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 40},
+                "offset": {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0},
+            }},
+        },
+        {
+            "name": "studio_comfy_node_info",
+            "description": "Devuelve el esquema completo de un nodo integrado oficial: inputs, tipos, defaults y outputs.",
+            "inputSchema": {"type": "object", "properties": {"class_type": {"type": "string"}}, "required": ["class_type"]},
+        },
+        {
+            "name": "studio_comfy_validate_graph",
+            "description": "Valida un grafo contra el esquema del servidor, sin añadirlo a la cola ni ejecutarlo.",
+            "inputSchema": {"type": "object", "properties": {"graph": {"type": "object"}}, "required": ["graph"]},
+        },
+        {
+            "name": "studio_comfy_queue",
+            "description": "Consulta los trabajos activos y pendientes en la cola nativa de ComfyUI.",
+            "inputSchema": {"type": "object", "properties": {}},
+        },
+        {
+            "name": "studio_comfy_cancel_prompt",
+            "description": "Cancela un prompt ComfyUI por ID en cualquier estado. Usa la API nativa /api/jobs/{id}/cancel; la cancelación es idempotente.",
+            "inputSchema": {"type": "object", "properties": {"prompt_id": {"type": "string"}}, "required": ["prompt_id"]},
+        },
+        {
+            "name": "studio_comfy_interrupt",
+            "description": "Interrumpe el prompt activo de ComfyUI; prompt_id es opcional para solicitar interrupción de un prompt concreto.",
+            "inputSchema": {"type": "object", "properties": {"prompt_id": {"type": "string"}}},
+        },
+        {
+            "name": "studio_comfy_free_memory",
+            "description": "Solicita al runtime ComfyUI liberar la caché GPU y/o descargar sus modelos. No detiene Studio ni sus otros motores.",
+            "inputSchema": {"type": "object", "properties": {
+                "unload_models": {"type": "boolean", "default": False},
+                "free_memory": {"type": "boolean", "default": False},
+            }},
+        },
+        {
+            "name": "studio_comfy_clear_queue",
+            "description": "Vacía únicamente los trabajos pendientes (no el trabajo activo). Requiere confirm=true explícito.",
+            "inputSchema": {"type": "object", "properties": {"confirm": {"type": "boolean"}}, "required": ["confirm"]},
+        },
+        {
+            "name": "studio_comfy_list_history",
+            "description": "Lista historial reciente de ComfyUI y sus salidas disponibles en Studio.",
+            "inputSchema": {"type": "object", "properties": {"limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20}}},
+        },
+        {
+            "name": "studio_comfy_delete_history",
+            "description": "Elimina un único registro de historial por prompt_id; no elimina archivos de salida.",
+            "inputSchema": {"type": "object", "properties": {"prompt_id": {"type": "string"}}, "required": ["prompt_id"]},
+        },
+        {
+            "name": "studio_comfy_import_asset",
+            "description": "Copia una imagen, vídeo o audio existente en los activos de Studio a la carpeta input de ComfyUI. No acepta rutas fuera de las carpetas de activos permitidas.",
+            "inputSchema": {"type": "object", "properties": {"rel_path": {"type": "string"}}, "required": ["rel_path"]},
+        },
+        {
+            "name": "studio_comfy_download_model",
+            "description": "Descarga archivos de pesos/configuración seguros desde un repositorio Hugging Face a la carpeta estándar compartida de ComfyUI en el disco de Colab. Solo rutas de archivo exactas, revisión fijada a commit, formatos no ejecutables y máximo 100 GiB. Devuelve job_id.",
+            "inputSchema": {"type": "object", "properties": {
+                "repo_id": {"type": "string"},
+                "files": {"type": "array", "minItems": 1, "maxItems": 128, "items": {"type": "string"}, "description": "Rutas exactas; nunca globs. Para Diffusers incluye todos los safetensors y configs JSON necesarios."},
+                "model_type": {"type": "string", "enum": ["checkpoints", "diffusion_models", "loras", "vae", "text_encoders", "clip_vision", "controlnet", "embeddings", "upscale_models", "audio_encoders", "diffusers"]},
+                "model_name": {"type": "string"},
+                "revision": {"type": "string", "default": "main"},
+                "max_size_gb": {"type": "number", "minimum": 0.1, "maximum": 100, "default": 80},
+            }, "required": ["repo_id", "files", "model_type", "model_name"]},
+        },
+        {
+            "name": "studio_comfy_run_graph",
+            "description": "Valida y encola un grafo ComfyUI con nodos integrados oficiales; límite 128 nodos y 512 KiB.",
+            "inputSchema": {"type": "object", "properties": {
+                "graph": {"type": "object"}, "client_id": {"type": "string", "default": "studio-agent"},
+            }, "required": ["graph"]},
+        },
+        {
+            "name": "studio_comfy_history",
+            "description": "Consulta estado e historial de un prompt_id del grafo ejecutado.",
+            "inputSchema": {"type": "object", "properties": {"prompt_id": {"type": "string"}}, "required": ["prompt_id"]},
+        },
+        {
             "name": "studio_export_session_log",
             "description": (
                 "Genera y guarda el registro completo de todo lo sucedido desde que se encendió Studio IA hasta este instante "
@@ -1709,6 +1817,57 @@ def _execute_mcp_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         f"[MCP → Studio IA] Agente ejecutó «{name}» · args={json.dumps(compact_args, ensure_ascii=False)[:650]}",
         icon="🤖",
     )
+
+    if name in {
+        "studio_comfy_status", "studio_comfy_start", "studio_comfy_search_nodes", "studio_comfy_node_info",
+        "studio_comfy_validate_graph", "studio_comfy_run_graph", "studio_comfy_queue",
+        "studio_comfy_cancel_prompt", "studio_comfy_interrupt", "studio_comfy_free_memory", "studio_comfy_clear_queue",
+        "studio_comfy_history", "studio_comfy_list_history", "studio_comfy_delete_history",
+        "studio_comfy_import_asset", "studio_comfy_download_model",
+    }:
+        from studio import comfy_workspace
+        try:
+            if name == "studio_comfy_status":
+                return _ok_result(comfy_workspace.get_status())
+            if name == "studio_comfy_start":
+                return _ok_result(comfy_workspace.start_job())
+            if name == "studio_comfy_search_nodes":
+                return _ok_result(comfy_workspace.search_nodes(
+                    str(args.get("query") or ""), int(args.get("limit") or 40), int(args.get("offset") or 0)))
+            if name == "studio_comfy_node_info":
+                return _ok_result(comfy_workspace.get_node_info(str(args.get("class_type") or "")))
+            if name == "studio_comfy_validate_graph":
+                return _ok_result(comfy_workspace.validate_graph(args.get("graph")))
+            if name == "studio_comfy_queue":
+                return _ok_result(comfy_workspace.get_queue())
+            if name == "studio_comfy_cancel_prompt":
+                return _ok_result(comfy_workspace.cancel_prompt(str(args.get("prompt_id") or "")))
+            if name == "studio_comfy_interrupt":
+                return _ok_result(comfy_workspace.interrupt_prompt(str(args.get("prompt_id") or "")))
+            if name == "studio_comfy_free_memory":
+                return _ok_result(comfy_workspace.free_comfy_memory(
+                    args.get("unload_models") is True, args.get("free_memory") is True))
+            if name == "studio_comfy_clear_queue":
+                return _ok_result(comfy_workspace.clear_pending_queue(args.get("confirm") is True))
+            if name == "studio_comfy_list_history":
+                return _ok_result(comfy_workspace.list_history(int(args.get("limit") or 20)))
+            if name == "studio_comfy_delete_history":
+                return _ok_result(comfy_workspace.delete_history(str(args.get("prompt_id") or "")))
+            if name == "studio_comfy_import_asset":
+                return _ok_result(comfy_workspace.import_asset(str(args.get("rel_path") or "")))
+            if name == "studio_comfy_download_model":
+                return _ok_result(comfy_workspace.download_comfy_model_job(
+                    str(args.get("repo_id") or ""), args.get("files"), str(args.get("model_type") or ""),
+                    str(args.get("model_name") or ""), str(args.get("revision") or "main"),
+                    float(args.get("max_size_gb", 80))))
+            if name == "studio_comfy_run_graph":
+                return _ok_result(comfy_workspace.run_graph(args.get("graph"), str(args.get("client_id") or "studio-agent")))
+            if name == "studio_comfy_history":
+                return _ok_result(comfy_workspace.get_history(str(args.get("prompt_id") or "")))
+        except (ValueError, TypeError, OverflowError) as exc:
+            return _guided_error("INVALID_COMFY_REQUEST", str(exc), "Consulta studio_comfy_status y studio_comfy_search_nodes; no instales nodos externos.")
+        except Exception as exc:
+            return _guided_error("COMFY_WORKSPACE_ERROR", f"{type(exc).__name__}: {exc}"[:800], "Revisa studio_comfy_status antes de reintentar.")
 
     if name in {"studio_search_models", "studio_inspect_model", "studio_refresh_model_index", "studio_model_index_status", "studio_get_model_guide"}:
         try:
@@ -3611,6 +3770,82 @@ def mcp_download_bridge_script(
     )
 
 
+@mcp_router.get("/mcp/connect.json")
+def mcp_connection_manifest(
+    request: Request,
+    authorization: Optional[str] = Header(default=None),
+    x_studio_token: Optional[str] = Header(default=None),
+    token: Optional[str] = Query(default=None),
+) -> JSONResponse:
+    """Small authenticated bootstrap manifest for agents; keep this endpoint concise."""
+    _verify_mcp_auth(request, authorization=authorization, x_studio_token=x_studio_token, token_query=token)
+    details = get_mcp_connection_details(request)
+    colab_console_log(
+        f"[MCP] Manifiesto de conexión leído por agente ({request.headers.get('user-agent', 'terminal')[:48]}).",
+        icon="🔌",
+    )
+    payload = {
+        "service": "Studio IA",
+        "transport": "MCP Streamable HTTP",
+        "mcp_endpoint": details["mcp_endpoint"],
+        "mcp_url_with_token": details["mcp_url_with_token"],
+        "authentication": {
+            "token_required": details["token_required"],
+            "accepted": ["Authorization: Bearer <session-token>", "?token=<session-token>"],
+        },
+        "stdio_bridge": {
+            "download_url": details["bridge_preconfigured_url"],
+            "download_command": details["commands"]["download_bridge"],
+            "start_command": "python3 studio_mcp.py",
+            "first_call": {
+                "executable": "python3",
+                "arguments": ["studio_mcp.py", "--cli", "studio_get_state_and_manual", "{\"include_recent_assets\": true}"],
+            },
+        },
+        "first_tool_call": {
+            "name": "studio_get_state_and_manual",
+            "arguments": {"include_recent_assets": True},
+        },
+        "workflow_preset": {
+            "tool": "studio_get_workflow_preset",
+            "required_for": "coherent multi-shot scenes, recurring characters, dialogue, or characters moving/walking through a scene",
+            "not_required_for": "a standalone image or unrelated single generation",
+        },
+        "tool_discovery": {
+            "method": "tools/list",
+            "note": "The MCP server returns the authoritative 49 current tool schemas; do not infer or retain stale schemas.",
+        },
+        "repository": {
+            "slug": "zurdonman/Studio-ai",
+            "source_guide_url": details["codebase_guide_url"],
+            "source_version": "Read build.commit and build.branch from the first_tool_call result before comparing to a clone.",
+        },
+        "guide_url": details["agent_guide_url"],
+    }
+    return JSONResponse(payload, headers={"Cache-Control": "no-store"})
+
+
+@mcp_router.get("/mcp/agent-guide.md")
+def mcp_codebase_agent_guide(
+    request: Request,
+    authorization: Optional[str] = Header(default=None),
+    x_studio_token: Optional[str] = Header(default=None),
+    token: Optional[str] = Query(default=None),
+) -> PlainTextResponse:
+    """Serve the concise repository map and MCP inventory to the connected agent."""
+    _verify_mcp_auth(request, authorization=authorization, x_studio_token=x_studio_token, token_query=token)
+    guide_path = Path(__file__).resolve().parents[1] / "docs" / "AGENT_GUIDE.md"
+    try:
+        content = guide_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise HTTPException(status_code=404, detail="No se encontró docs/AGENT_GUIDE.md en esta revisión.") from exc
+    colab_console_log(
+        f"[MCP] Guía del repositorio leída por agente ({request.headers.get('user-agent', 'terminal')[:48]}).",
+        icon="📚",
+    )
+    return PlainTextResponse(content, media_type="text/markdown; charset=utf-8", headers={"Cache-Control": "no-store"})
+
+
 @mcp_router.get("/mcp/guia")
 @mcp_router.get("/mcp/skill.md")
 def mcp_agent_guide_markdown(
@@ -3644,6 +3879,18 @@ Estás conectado a una instancia real de **Studio IA** corriendo sobre GPU en Go
 - **Disco libre en Colab:** `{disk.get('free_gb', '?')} GB`
 - **URL Base:** `{details['base_url']}`
 - **Endpoint MCP HTTP directo (con token incluido):** `{details['mcp_url_with_token']}`
+- **Manifiesto compacto para harnesses (con conexión, transporte, autenticación y primera llamada):** `{details['connection_manifest_url']}`
+- **Guía corta del repo y las herramientas MCP:** `{details['codebase_guide_url']}`
+
+Si la salida de esta guía larga se trunca, no adivines ni intentes reconstruir la URL: consulta el manifiesto compacto anterior. En Termux:
+```bash
+curl -fsS "{details['connection_manifest_url']}"
+```
+Para un harness local, el camino recomendado evita implementar MCP HTTP a mano: descarga el puente preconfigurado y ejecútalo por `stdio`:
+```bash
+curl -fsSL "{details['bridge_preconfigured_url']}" -o studio_mcp.py
+python3 studio_mcp.py
+```
 
 ---
 
@@ -3929,6 +4176,8 @@ def _redacted_connection_details(request: Request) -> Dict[str, Any]:
     public["token_required"] = bool(details.get("token"))
     public["mcp_url_with_token"] = details.get("mcp_endpoint") or ""
     public["agent_guide_url"] = (details.get("agent_guide_url") or "").split("?")[0]
+    public["connection_manifest_url"] = (details.get("connection_manifest_url") or "").split("?")[0]
+    public["codebase_guide_url"] = (details.get("codebase_guide_url") or "").split("?")[0]
     public["bridge_preconfigured_url"] = details.get("bridge_script_url") or ""
     public["commands"] = {
         key: "(oculto: abre el panel MCP desde este mismo dominio para copiar los comandos)"
@@ -4006,7 +4255,8 @@ def api_mcp_github_channel(request: Request) -> Dict[str, Any]:
         "last_poll": state.get("last_poll", 0),
         "last_error": state.get("last_error", ""),
         "token_source": channel.token_source(),
-        "limits": ("Lista cerrada de verbos: sin shell, sin descargas y sin borrar pesos. "
+        "limits": ("Lista cerrada en paridad con las 49 herramientas MCP de Studio; incluye preparar modelos "
+                   "y liberar/borrar del disco mediante acciones MCP exactas, nunca shell ni Python arbitrario. "
                    "El token de GitHub nunca sale de esta máquina."),
         "security": {
             "scope_needed": "Contents: read/write SOLO en este repositorio",
@@ -4080,11 +4330,20 @@ def api_mcp_pair(request: Request, c: str = "") -> Dict[str, Any]:
             "4) Para escribir órdenes hace falta un token de GitHub con Contents: read/write "
             "(lo aporta el usuario, nunca el servidor).",
         ],
-        "verbs": ["get_state", "get_workflow_preset", "get_work_state", "answer_preference",
-                  "generate_image", "generate_video", "generate_speech", "generate_ambience",
-                  "analyze_coherence", "lipsync", "render_montage", "wait_for_job",
-                  "export_session_log"],
-        "limits": "Sin shell, sin descargas y sin borrar pesos. Una orden por id.",
+        "verbs": [
+            "search_models", "inspect_model", "refresh_model_index", "model_index_status", "get_model_guide",
+            "get_state", "recommend_pipeline", "get_workflow_preset", "answer_preference", "ask_user",
+            "get_work_state", "list_models", "prepare_model", "free_memory_or_disk", "list_assets",
+            "upload_file_base64", "generate_image", "generate_video", "list_tts_voices", "generate_speech",
+            "render_montage", "wait_for_job", "analyze_coherence", "generate_ambience", "lipsync",
+            "render_midi_synth", "generate_id_lora_video", "mix_music_tracks", "mix_audio_tracks",
+            "higgsfield_presets_and_cast", "higgsfield_save_character", "higgsfield_director", "export_session_log",
+            "comfy_status", "comfy_start", "comfy_search_nodes", "comfy_node_info", "comfy_validate_graph",
+            "comfy_run_graph", "comfy_queue", "comfy_cancel_prompt", "comfy_interrupt", "comfy_free_memory", "comfy_clear_queue",
+            "comfy_history", "comfy_list_history", "comfy_delete_history", "comfy_import_asset",
+        ],
+        "limits": ("Paridad con las 49 herramientas MCP de Studio; sin shell ni Python arbitrario. "
+                   "Una orden por id; las guardas del servidor siguen vigentes."),
     }
     if c:
         try:

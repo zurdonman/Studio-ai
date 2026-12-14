@@ -2,7 +2,7 @@
 
 Estudio web personal y libre para **generación/edición de imagen, vídeo, locución (TTS) y montaje final MP4**, diseñado para ejecutarse **dentro de Google Colab** (compatible con cualquier GPU de tu cuenta: **T4, L4, A100, H100** o modo CPU para pruebas y montaje).
 
-[![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/zurdonman/Studio-ai/blob/arena/55ade147-studio-ai/Studio_IA_Colab.ipynb)
+[![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/zurdonman/Studio-ai/blob/main/Studio_IA_Colab.ipynb)
 
 ---
 
@@ -11,14 +11,24 @@ Estudio web personal y libre para **generación/edición de imagen, vídeo, locu
 Elige tu GPU en Colab (`Entorno de ejecución → Cambiar tipo de entorno de ejecución`), pega esta celda y pulsa **Play**:
 
 ```python
-import os, subprocess; subprocess.run("rm -rf /content/studio && (git clone -b arena/55ade147-studio-ai https://github.com/zurdonman/Studio-ai.git /content/studio || git clone https://github.com/zurdonman/Studio-ai.git /content/studio)", shell=True, check=True); os.chdir("/content/studio"); import launch_colab; launch_colab.main()
+import os, subprocess, tempfile; repo=tempfile.mkdtemp(prefix="studio-ai-"); subprocess.run(["git", "clone", "--depth", "1", "--branch", "main", "https://github.com/zurdonman/Studio-ai.git", repo], check=True); os.chdir(repo); import launch_colab; launch_colab.main()
 ```
 
 > **Por qué se ejecuta desde Python en la celda:** así el botón rojo **«⏻ Liberar GPU»** de la aplicación puede llamar a `google.colab.runtime.unassign()` y apagar la máquina de verdad para no gastar créditos.
 
 ---
 
+## Conectar un harness/agente móvil por MCP
+
+- La lista autoritativa de herramientas y schemas llega por `tools/list`; el inventario completo y el mapa del código están en [`docs/AGENT_GUIDE.md`](docs/AGENT_GUIDE.md) y [`AGENTS.md`](AGENTS.md).
+- En la sesión activa, consulta el manifiesto corto autenticado `/mcp/connect.json` para el endpoint/transporte exactos y `/mcp/agent-guide.md` para el inventario y la arquitectura. `/mcp/guia` conserva el manual extenso.
+- Para un agente local con soporte `stdio`, usa el puente preconfigurado `studio_mcp.py`; evita que el código móvil use `localhost` para alcanzar Colab.
+- MCP opera las APIs del backend de ComfyUI; el control visual del lienzo requiere además un harness de navegador. Studio fija ComfyUI oficial y desactiva custom nodes.
+- Mantén privada la URL MCP y su token, que cambia al reiniciar. No envíes secretos en órdenes MCP.
+
 ## Qué incluye
+
+- **Guardado opcional en Google Drive desde Colab:** conecta Drive con la autorización nativa, explora o crea una carpeta y copia resultados con verificación SHA-256, conservando siempre el original local. [Guía, alcance y recuperación](docs/GOOGLE_DRIVE.md).
 
 1. **Imagen (Predeterminado: `Qwen-Image-Edit-2511 4-bit` + `LoRA Lightning 4 pasos`):**
    - Descarga y carga conjunta en un solo clic.

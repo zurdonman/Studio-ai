@@ -65,6 +65,9 @@
       <button class="btn btn-ghost btn-sm" id="btn-open-mcp-modal" title="Conecta tu agente de terminal (Termux, DeepSeek, Qwen, Claude Code, Codex, Cursor) a Studio IA mediante MCP">
         🤖 Conectar MCP
       </button>
+      <button class="btn btn-ghost btn-sm" id="btn-open-drive-modal" title="Conecta Google Drive desde Colab y elige dónde copiar resultados">
+        ☁ Drive
+      </button>
       <button class="btn btn-ghost btn-sm" id="btn-open-hf-token" title="Opcional: conecta tu Token de lectura de Hugging Face para descargas más rápidas y modelos con licencia">
         🔑 Token HF
       </button>
@@ -143,6 +146,7 @@
       <button class="tab-btn" data-tab="tab-video">
         <span class="step-num">2</span> Vídeo · Clips IA / FFmpeg
       </button>
+      <button class="tab-btn" data-tab="tab-comfy">🧩 ComfyUI · Nodos</button>
       <button class="tab-btn" data-tab="tab-community">🧩 Herramientas de vídeo</button>
       <button class="tab-btn" data-tab="tab-3d">🧊 Modelos 3D</button>
       <button class="tab-btn" data-tab="tab-worlds">🌍 Mundos 3D</button>
@@ -170,6 +174,29 @@
   <!-- CONTENIDO PRINCIPAL + MONITOR DE PROCESO LATERAL/INFERIOR -->
   <main class="workspace-grid">
     <div class="views-column">
+
+      <!-- ==================== ESPACIO COMFYUI INTEGRADO ==================== -->
+      <section id="tab-comfy" class="view-panel">
+        <div class="card">
+          <div class="card-header">
+            <h2>🧩 ComfyUI · espacio de nodos oficial</h2>
+            <div class="row-gap">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-comfy-start">Iniciar ComfyUI</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-comfy-stop" disabled>Detener</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-comfy-refresh">Actualizar</button>
+            </div>
+          </div>
+          <div id="comfy-status" class="provenance-box" role="status">ComfyUI está detenido. Al iniciarlo se prepara el runtime fijado por Studio; la primera vez puede tardar.</div>
+          <p class="muted">La interfaz usa ComfyUI oficial en un proceso local aislado, con nodos integrados únicamente. El servidor no escucha en Internet; el editor se entrega por un túnel efímero separado mientras está activo. Cualquier persona con ese enlace podría usar la sesión: no lo compartas. Detén ComfyUI al terminar.</p>
+          <div id="comfy-frame-wrap" hidden style="height:min(78vh,900px); min-height:560px; border:1px solid var(--border-color, #334155); border-radius:12px; overflow:hidden;">
+            <iframe id="comfy-frame" title="Editor ComfyUI integrado" referrerpolicy="no-referrer" style="width:100%;height:100%;border:0;background:#111;" sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-modals allow-popups"></iframe>
+          </div>
+          <details style="margin-top:1rem;">
+            <summary>Herramientas del agente</summary>
+            <p class="muted">El MCP puede consultar <code>studio_comfy_search_nodes</code>, construir un grafo de nodos integrados, ejecutarlo con <code>studio_comfy_run_graph</code> y consultar <code>studio_comfy_history</code>. No instala nodos de terceros ni ejecuta Python/shell.</p>
+          </details>
+        </div>
+      </section>
 
       <!-- ==================== PESTAÑA 1: ESTUDIO DE IMAGEN ==================== -->
       <section id="tab-image" class="view-panel active">
@@ -1971,6 +1998,59 @@
         </label>
         <div class="row-gap">
           <button class="btn btn-primary flex-1" id="btn-save-credits">Guardar ajustes</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE GOOGLE DRIVE NATIVO DE COLAB -->
+  <div class="modal-backdrop" id="drive-modal" hidden>
+    <div class="modal-box" style="max-width:720px;">
+      <div class="card-header">
+        <h3>☁ Guardar resultados en Google Drive</h3>
+        <button class="link-btn" id="btn-close-drive-modal">✕ Cerrar</button>
+      </div>
+      <p class="muted">
+        La autorización la gestiona Google Colab; Studio no recibe ni guarda tu contraseña o tokens OAuth.
+        Los originales se conservan en el disco local. Cada copia se verifica por tamaño y SHA-256 antes de marcarla como guardada.
+      </p>
+      <div class="form-stack">
+        <div id="drive-status-box" class="provenance-box" role="status">Comprobando disponibilidad de Drive…</div>
+        <div class="row-gap">
+          <button type="button" class="btn btn-primary" id="btn-drive-connect">Conectar Google Drive</button>
+          <button type="button" class="btn btn-secondary" id="btn-drive-refresh">Actualizar estado</button>
+        </div>
+        <div id="drive-setup" hidden>
+          <div class="card-header">
+            <strong>Mi unidad / <span id="drive-folder-path">(raíz)</span></strong>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-drive-up">⬆ Subir</button>
+          </div>
+          <div id="drive-folder-list" class="drive-folder-list"></div>
+          <div class="row-gap">
+            <input type="text" id="drive-new-folder-name" maxlength="100" placeholder="Nombre de carpeta nueva" />
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-drive-create-folder">Crear carpeta</button>
+          </div>
+          <div class="provenance-box">
+            <div>Destino seleccionado: <strong id="drive-selected-folder">Mi unidad</strong></div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-drive-select-current">Usar carpeta abierta</button>
+          </div>
+          <label class="check-row">
+            <input type="checkbox" id="drive-auto-sync" />
+            <span>Copiar automáticamente cada resultado nuevo cuando termine de escribirse.</span>
+          </label>
+          <small class="muted">Se crean subcarpetas para imágenes, vídeos, audio, montajes y resultados 3D. La copia automática se limita a los resultados nuevos; usa «Copiar resultados existentes» para los anteriores. Se ignoran metadatos JSON y nunca se borra el original local.</small>
+          <div class="row-gap">
+            <button type="button" class="btn btn-primary flex-1" id="btn-drive-save-settings">Guardar destino</button>
+            <button type="button" class="btn btn-secondary flex-1" id="btn-drive-sync-now">Copiar resultados existentes</button>
+          </div>
+          <div id="drive-sync-summary" class="muted"></div>
+          <div id="drive-recent-list" class="drive-recent-list"></div>
+          <div class="provenance-box" style="margin-top:1rem;">
+            <strong>Control remoto de Studio (canal privado de Drive)</strong>
+            <p class="muted">Elige como destino la carpeta compartida que contiene <code>inbox</code>, <code>processing</code> y <code>results</code>. Solo se ejecutan herramientas MCP permitidas; no se acepta código ni tokens en órdenes.</p>
+            <div id="drive-agent-status" class="muted" role="status">Comprobando canal…</div>
+            <button type="button" class="btn btn-secondary" id="btn-drive-agent-toggle" disabled>Activar canal de órdenes</button>
+          </div>
         </div>
       </div>
     </div>
