@@ -1,7 +1,11 @@
 import base64
+import hashlib
 import io
 import json
+import mimetypes
 import os
+import re
+import shutil
 
 os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 import shutil
@@ -31,6 +35,18 @@ from studio.catalog import (
     search_huggingface_live,
 )
 from studio.compat_patches import apply_runtime_compatibility_patches
+from studio.uploads import (
+    DEFAULT_CHUNK_BYTES,
+    MAX_CHUNK_BYTES,
+    MAX_UPLOAD_BYTES,
+    UPLOAD_SESSION_TTL_SECONDS,
+    clean_expired_sessions,
+    commit_staged_upload,
+    read_session_metadata,
+    session_paths,
+    session_root,
+    validate_expected_sha256,
+)
 from studio.config import (
     AUDIO_OUT_DIR,
     DATA_ROOT,
@@ -106,6 +122,10 @@ STATIC_DIR = Path(__file__).resolve().parent / "studio" / "static"
 
 @asynccontextmanager
 async def studio_lifespan(_app: FastAPI):
+    try:
+        clean_expired_sessions()
+    except Exception:
+        pass
     model_discovery.start()
     memory_manager.start()
     drive_agent_channel.start_worker()
@@ -286,6 +306,14 @@ class MaskUploadReq(BaseModel):
     data_url: str
 
 
+class UploadInitReq(BaseModel):
+    filename: str
+    total_size: int
+    chunk_size: Optional[int] = None
+    expected_sha256: Optional[str] = None
+    content_type: Optional[str] = None
+
+
 class ImageGenReq(BaseModel):
     prompt: str = ""
     negative_prompt: str = ""
@@ -421,11 +449,10 @@ def _collect_assets() -> Dict[str, List[Dict[str, Any]]]:
         for fp in files:
             ext = fp.suffix.lower()
             atype = (
-                "image"
-                if ext in (".png", ".jpg", ".jpeg", ".webp", ".bmp")
-                else "video"
-                if ext in (".mp4", ".webm", ".mov", ".mkv")
-                else "audio"
+                "image" if ext in (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff")
+                else "video" if ext in (".mp4", ".webm", ".mov", ".mkv", ".avi", ".m4v", ".mpeg", ".mpg")
+                else "audio" if ext in (".wav", ".mp3", ".flac", ".ogg", ".m4a", ".aac", ".opus", ".aiff")
+                else "file"
             )
             result["uploads"].append(
                 {
@@ -1055,59 +1082,288 @@ def api_get_assets() -> Dict[str, Any]:
     return _collect_assets()
 
 
+_UPLOAD_SESSION_LOCK_GUARD = threading.Lock()
+_UPLOAD_SESSION_LOCKS: Dict[str, threading.Lock] = {}
+
+
+def _upload_session_lock(upload_id: str) -> threading.Lock:
+    with _UPLOAD_SESSION_LOCK_GUARD:
+        return _UPLOAD_SESSION_LOCKS.setdefault(upload_id, threading.Lock())
+
+
+def _write_upload_session_metadata(root: Path, metadata: Dict[str, Any]) -> None:
+    temp = root / "metadata.tmp"
+    temp.write_text(json.dumps(metadata, ensure_ascii=False), encoding="utf-8")
+    os.replace(temp, root / "metadata.json")
+
+
+def _chunk_path(root: Path, index: int) -> Path:
+    return root / f"chunk-{index:05d}.bin"
+
+
+def _upload_session_status(upload_id: str) -> Dict[str, Any]:
+    root, metadata = read_session_metadata(upload_id)
+    if metadata.get("complete"):
+        return {"ok": True, "upload_id": upload_id, "complete": True, "asset": metadata["complete"]}
+    total_chunks = int(metadata["total_chunks"])
+    received = []
+    received_bytes = 0
+    for index in range(total_chunks):
+        chunk_path = _chunk_path(root, index)
+        if not chunk_path.is_file():
+            continue
+        size = chunk_path.stat().st_size
+        digest = hashlib.sha256()
+        with chunk_path.open("rb") as stream:
+            for block in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(block)
+        received.append({"index": index, "size_bytes": size, "sha256": digest.hexdigest()})
+        received_bytes += size
+    received_indices = {int(chunk["index"]) for chunk in received}
+    return {
+        "ok": True,
+        "upload_id": upload_id,
+        "complete": False,
+        "filename": metadata["filename"],
+        "total_size": metadata["total_size"],
+        "chunk_size": metadata["chunk_size"],
+        "total_chunks": total_chunks,
+        "received_bytes": received_bytes,
+        "received_chunks": received,
+        "missing_chunks": [index for index in range(total_chunks) if index not in received_indices],
+        "expires_in_seconds": max(0, int(UPLOAD_SESSION_TTL_SECONDS - (time.time() - float(metadata["created_ts"])))),
+    }
+
+
+@app.post("/api/uploads/init")
+def api_upload_init(req: UploadInitReq) -> Dict[str, Any]:
+    if not str(req.filename or "").strip():
+        raise HTTPException(status_code=400, detail={"code": "UPLOAD_FILENAME_REQUIRED", "message": "Indica el nombre del archivo."})
+    try:
+        total_size = int(req.total_size)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise HTTPException(status_code=400, detail={"code": "UPLOAD_SIZE_INVALID", "message": "total_size debe ser un entero positivo."}) from exc
+    if total_size <= 0:
+        raise HTTPException(status_code=400, detail={"code": "UPLOAD_SIZE_INVALID", "message": "El archivo debe contener al menos un byte."})
+    if total_size > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail={"code": "UPLOAD_TOO_LARGE", "limit_bytes": MAX_UPLOAD_BYTES, "received_bytes": total_size, "message": f"Tamaño recibido {total_size} bytes; límite {MAX_UPLOAD_BYTES} bytes (500 MiB)."})
+    chunk_size = int(DEFAULT_CHUNK_BYTES if req.chunk_size is None else req.chunk_size)
+    if chunk_size < 1 or chunk_size > MAX_CHUNK_BYTES:
+        raise HTTPException(status_code=400, detail={"code": "UPLOAD_CHUNK_SIZE_INVALID", "message": f"chunk_size debe estar entre 1 y {MAX_CHUNK_BYTES} bytes."})
+    try:
+        expected_sha = validate_expected_sha256(req.expected_sha256)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail={"code": "UPLOAD_HASH_INVALID", "message": str(exc)}) from exc
+
+    ensure_directories()
+    clean_expired_sessions()
+    now = time.time()
+    original_name = Path(str(req.filename).replace("\\", "/")).name[:255] or "archivo.bin"
+    content_type = str(req.content_type or mimetypes.guess_type(original_name)[0] or "application/octet-stream")[:255]
+    if expected_sha:
+        for existing_folder in session_root().iterdir():
+            if not existing_folder.is_dir() or not re.fullmatch(r"[0-9a-f]{32}", existing_folder.name):
+                continue
+            try:
+                existing = json.loads((existing_folder / "metadata.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if (existing.get("filename") == original_name and int(existing.get("total_size") or 0) == total_size
+                    and existing.get("expected_sha256") == expected_sha):
+                if existing.get("complete"):
+                    return {"ok": True, "upload_id": existing_folder.name, "complete": True,
+                            "asset": existing["complete"], "chunk_size": existing.get("chunk_size"),
+                            "total_chunks": existing.get("total_chunks"), "limit_bytes": MAX_UPLOAD_BYTES,
+                            "status_url": f"/api/uploads/{existing_folder.name}"}
+                return {"ok": True, "upload_id": existing_folder.name, "resumed": True,
+                        "chunk_size": existing.get("chunk_size"), "total_chunks": existing.get("total_chunks"),
+                        "limit_bytes": MAX_UPLOAD_BYTES, "status_url": f"/api/uploads/{existing_folder.name}"}
+    upload_id = uuid.uuid4().hex
+    root, _ = session_paths(upload_id)
+    root.mkdir(parents=True, exist_ok=False, mode=0o700)
+    metadata = {
+        "upload_id": upload_id,
+        "filename": original_name,
+        "content_type": content_type,
+        "total_size": total_size,
+        "chunk_size": chunk_size,
+        "total_chunks": (total_size + chunk_size - 1) // chunk_size,
+        "expected_sha256": expected_sha,
+        "created_ts": now,
+    }
+    _write_upload_session_metadata(root, metadata)
+    return {"ok": True, "upload_id": upload_id, "chunk_size": chunk_size,
+            "total_chunks": metadata["total_chunks"], "limit_bytes": MAX_UPLOAD_BYTES,
+            "status_url": f"/api/uploads/{upload_id}"}
+
+
+@app.get("/api/uploads/{upload_id}")
+def api_upload_status(upload_id: str) -> Dict[str, Any]:
+    try:
+        return _upload_session_status(upload_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail={"code": str(exc)}) from exc
+
+
+@app.put("/api/uploads/{upload_id}/chunks/{chunk_index}")
+async def api_upload_chunk(upload_id: str, chunk_index: int, request: Request) -> Dict[str, Any]:
+    try:
+        root, metadata = read_session_metadata(upload_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail={"code": str(exc)}) from exc
+    if metadata.get("complete"):
+        raise HTTPException(status_code=409, detail={"code": "UPLOAD_ALREADY_FINALIZED"})
+    total_chunks = int(metadata["total_chunks"])
+    if chunk_index < 0 or chunk_index >= total_chunks:
+        raise HTTPException(status_code=400, detail={"code": "UPLOAD_CHUNK_INDEX_INVALID", "total_chunks": total_chunks})
+    expected_size = min(int(metadata["chunk_size"]), int(metadata["total_size"]) - chunk_index * int(metadata["chunk_size"]))
+    part = root / f".chunk-{chunk_index:05d}-{uuid.uuid4().hex}.part"
+    received = 0
+    try:
+        with part.open("wb") as stream:
+            async for block in request.stream():
+                if not block:
+                    continue
+                received += len(block)
+                if received > expected_size:
+                    raise HTTPException(status_code=413, detail={"code": "UPLOAD_CHUNK_TOO_LARGE", "expected_bytes": expected_size, "received_bytes": received})
+                stream.write(block)
+    except HTTPException:
+        part.unlink(missing_ok=True)
+        raise
+    except Exception as exc:
+        part.unlink(missing_ok=True)
+        raise HTTPException(status_code=400, detail={"code": "UPLOAD_CHUNK_INCOMPLETE", "received_bytes": received, "expected_bytes": expected_size, "message": "El bloque llegó incompleto; consulta el estado y vuelve a enviar el bloque que falta."}) from exc
+    if received != expected_size:
+        part.unlink(missing_ok=True)
+        raise HTTPException(status_code=400, detail={"code": "UPLOAD_CHUNK_INCOMPLETE", "received_bytes": received, "expected_bytes": expected_size, "message": "El bloque llegó incompleto; consulta el estado y vuelve a enviar el bloque que falta."})
+    destination = _chunk_path(root, chunk_index)
+    lock = _upload_session_lock(upload_id)
+    with lock:
+        if metadata.get("complete") or not root.is_dir():
+            part.unlink(missing_ok=True)
+            raise HTTPException(status_code=409, detail={"code": "UPLOAD_SESSION_CLOSED"})
+        os.replace(part, destination)
+    return {"ok": True, "upload_id": upload_id, "chunk_index": chunk_index,
+            "received_bytes": received, "expected_bytes": expected_size, "complete": False}
+
+
+@app.post("/api/uploads/{upload_id}/finalize")
+def api_upload_finalize(upload_id: str) -> Dict[str, Any]:
+    try:
+        root, metadata = read_session_metadata(upload_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail={"code": str(exc)}) from exc
+    lock = _upload_session_lock(upload_id)
+    with lock:
+        metadata = json.loads((root / "metadata.json").read_text(encoding="utf-8"))
+        if metadata.get("complete"):
+            return {"ok": True, "asset": metadata["complete"]}
+        total_chunks = int(metadata["total_chunks"])
+        missing = [index for index in range(total_chunks) if not _chunk_path(root, index).is_file()]
+        if missing:
+            raise HTTPException(status_code=409, detail={"code": "UPLOAD_CHUNKS_MISSING", "missing_chunks": missing,
+                                                           "received_bytes": sum(_chunk_path(root, i).stat().st_size for i in range(total_chunks) if _chunk_path(root, i).is_file())})
+        staged = TEMP_DIR / f"upload-assemble-{upload_id}.part"
+        sha = hashlib.sha256()
+        md5 = hashlib.md5(usedforsecurity=False)
+        size = 0
+        try:
+            with staged.open("wb") as output:
+                for index in range(total_chunks):
+                    chunk_path = _chunk_path(root, index)
+                    with chunk_path.open("rb") as chunk_stream:
+                        for block in iter(lambda: chunk_stream.read(1024 * 1024), b""):
+                            output.write(block)
+                            sha.update(block)
+                            md5.update(block)
+                            size += len(block)
+            expected_size = int(metadata["total_size"])
+            if size != expected_size:
+                raise HTTPException(status_code=422, detail={"code": "UPLOAD_SIZE_MISMATCH", "expected_bytes": expected_size, "received_bytes": size})
+            actual_sha = sha.hexdigest()
+            expected_sha = metadata.get("expected_sha256")
+            if expected_sha and actual_sha != expected_sha:
+                raise HTTPException(status_code=422, detail={"code": "UPLOAD_HASH_MISMATCH", "expected_sha256": expected_sha, "received_sha256": actual_sha, "received_bytes": size})
+            try:
+                asset = commit_staged_upload(
+                    staged, original_filename=metadata["filename"], content_type=metadata.get("content_type"),
+                    size_bytes=size, sha256=actual_sha, md5=md5.hexdigest(),
+                )
+            except Exception as exc:
+                raise HTTPException(status_code=400, detail={"code": "UPLOAD_MEDIA_INVALID", "message": str(exc), "received_bytes": size}) from exc
+            metadata["complete"] = asset
+            _write_upload_session_metadata(root, metadata)
+            for index in range(total_chunks):
+                _chunk_path(root, index).unlink(missing_ok=True)
+            hardware_tracker.mark_activity()
+            colab_console_log(f"Archivo subido por bloques: {asset['filename']} ({size} bytes, tipo={asset.get('type')})", icon="📥")
+            return {"ok": True, "asset": asset}
+        except HTTPException:
+            staged.unlink(missing_ok=True)
+            raise
+        except Exception as exc:
+            staged.unlink(missing_ok=True)
+            raise HTTPException(status_code=500, detail={"code": "UPLOAD_FINALIZE_FAILED", "message": f"No se pudo finalizar la subida ({type(exc).__name__}); consulta el estado para reanudar."}) from exc
+
+
+@app.delete("/api/uploads/{upload_id}")
+def api_upload_abort(upload_id: str) -> Dict[str, Any]:
+    try:
+        root, _ = read_session_metadata(upload_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail={"code": str(exc)}) from exc
+    shutil.rmtree(root, ignore_errors=True)
+    return {"ok": True, "upload_id": upload_id, "aborted": True}
+
+
 @app.post("/api/assets/upload")
 async def api_upload_asset(request: Request, file: UploadFile = File(...)) -> Dict[str, Any]:
     ensure_directories()
-    orig_name = Path(file.filename or "archivo").name
-    safe_stem = "".join(c if c.isalnum() or c in ("-", "_") else "_" for c in Path(orig_name).stem)[:40]
-    ext = Path(orig_name).suffix.lower() or ".png"
-    ts = datetime.now().strftime("%H%M%S")
-    out_name = f"{safe_stem}_{ts}_{uuid.uuid4().hex[:4]}{ext}"
-    dest = UPLOADS_DIR / out_name
-
-    content = await file.read()
-    if not content:
-        raise HTTPException(status_code=400, detail="El archivo subido está vacío.")
-    dest.write_bytes(content)
-
-    # Verificar integridad del archivo subido
-    if ext in (".png", ".jpg", ".jpeg", ".webp", ".bmp"):
+    original_name = Path(str(file.filename or "archivo.bin").replace("\\", "/")).name[:255] or "archivo.bin"
+    content_type = str(file.content_type or mimetypes.guess_type(original_name)[0] or "application/octet-stream")
+    staged = TEMP_DIR / f"upload-{uuid.uuid4().hex}.part"
+    sha = hashlib.sha256()
+    md5 = hashlib.md5(usedforsecurity=False)
+    received = 0
+    try:
+        with staged.open("wb") as output:
+            while True:
+                block = await file.read(1024 * 1024)
+                if not block:
+                    break
+                received += len(block)
+                if received > MAX_UPLOAD_BYTES:
+                    raise HTTPException(status_code=413, detail={"code": "UPLOAD_TOO_LARGE", "limit_bytes": MAX_UPLOAD_BYTES, "received_bytes": received, "message": f"Tamaño recibido superior a {MAX_UPLOAD_BYTES} bytes (límite 500 MiB)."})
+                output.write(block)
+                sha.update(block)
+                md5.update(block)
+        if received == 0:
+            raise HTTPException(status_code=400, detail={"code": "EMPTY_UPLOAD", "received_bytes": 0, "message": "El archivo subido está vacío."})
         try:
-            w, h = verify_image_file(dest)
+            asset = commit_staged_upload(
+                staged, original_filename=original_name, content_type=content_type,
+                size_bytes=received, sha256=sha.hexdigest(), md5=md5.hexdigest(),
+            )
         except Exception as exc:
-            dest.unlink(missing_ok=True)
-            raise HTTPException(status_code=400, detail=f"Imagen no válida: {exc}") from exc
-        extra = {"width": w, "height": h, "type": "image"}
-    else:
-        try:
-            info = probe_media_info(dest)
-        except Exception as exc:
-            dest.unlink(missing_ok=True)
-            raise HTTPException(status_code=400, detail=f"Archivo multimedia no válido: {exc}") from exc
-        extra = {
-            "duration_seconds": info["duration_seconds"],
-            "width": info["width"],
-            "height": info["height"],
-            "type": "video" if info["has_video"] else "audio",
-        }
+            raise HTTPException(status_code=400, detail={"code": "UPLOAD_MEDIA_INVALID", "message": str(exc), "received_bytes": received}) from exc
+    except HTTPException:
+        staged.unlink(missing_ok=True)
+        raise
+    except Exception as exc:
+        staged.unlink(missing_ok=True)
+        raise HTTPException(status_code=400, detail={"code": "UPLOAD_INCOMPLETE", "received_bytes": received, "message": f"La subida llegó incompleta ({received} bytes recibidos); reintenta o usa subida por bloques."}) from exc
+    finally:
+        await file.close()
 
     hardware_tracker.mark_activity()
     from_mcp = bool(request.headers.get("x-mcp-client"))
     origin_tag = "[MCP → Colab] Archivo subido desde tu terminal" if from_mcp else "Archivo subido desde la app"
     colab_console_log(
-        f"{origin_tag}: {out_name} ({round(len(content) / 1024, 1)} KB, tipo={extra['type']})",
+        f"{origin_tag}: {asset['filename']} ({asset['size_bytes']} bytes, tipo={asset.get('type')})",
         icon="🤖" if from_mcp else "📥",
     )
-    return {
-        "ok": True,
-        "asset": {
-            "filename": out_name,
-            "rel_path": f"uploads/{out_name}",
-            "media_url": f"/media/uploads/{out_name}",
-            "size_kb": round(len(content) / 1024, 1),
-            **extra,
-        },
-    }
+    return {"ok": True, "asset": asset}
 
 
 @app.post("/api/assets/upload-mask")

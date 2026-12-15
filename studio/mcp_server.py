@@ -539,12 +539,17 @@ def _list_assets_summary(bucket_filter: str = "all", limit_per_bucket: int = 25)
                         meta = json.loads(meta_f.read_text(encoding="utf-8"))
                     except Exception:
                         meta = {}
+                if key == "uploads":
+                    from studio.uploads import media_kind
+                    asset_type = media_kind(fp.name) or "file"
+                else:
+                    asset_type = meta.get("type", def_type)
                 items.append(
                     {
                         "filename": fp.name,
                         "rel_path": f"{prefix}/{fp.name}",
                         "media_url": f"/media/{prefix}/{fp.name}",
-                        "type": meta.get("type", def_type),
+                        "type": asset_type,
                         "width": meta.get("width"),
                         "height": meta.get("height"),
                         "duration_seconds": meta.get("duration_seconds"),
@@ -998,8 +1003,8 @@ def _build_mcp_tools_schema() -> List[Dict[str, Any]]:
         {
             "name": "studio_list_assets",
             "description": (
-                "Lista los archivos disponibles en Google Colab (`uploads`, `images`, `videos`, `audio`, `montages`) "
-                "con su `rel_path` exacto para encadenarlos en imagen, vídeo o montaje."
+                "Lista los archivos disponibles en Google Colab (`uploads`, `images`, `videos`, `audio`, `montages`), incluidos archivos arbitrarios en `uploads/`, "
+                "con su `rel_path` exacto y tipo para pasarlos a shell, ComfyUI o herramientas multimedia compatibles."
             ),
             "inputSchema": {
                 "type": "object",
@@ -1016,19 +1021,20 @@ def _build_mcp_tools_schema() -> List[Dict[str, Any]]:
         {
             "name": "studio_upload_file_base64",
             "description": (
-                "Sube una imagen, máscara PNG, vídeo o audio a la carpeta `uploads/` de Studio IA en Colab y devuelve su `rel_path`. "
-                "(Si usas el puente local `studio_mcp.py`, pasa `local_file_path` en vez de base64)."
+                "Sube cualquier archivo (GLB/GLTF, ZIP, safetensors, código, documentos, imagen, vídeo o audio) a `uploads/` de Studio IA. "
+                "Límite 500 MiB; devuelve rel_path, size_bytes, SHA-256 y MD5. Solo valida con FFmpeg/decodificador los archivos declarados como multimedia. "
+                "Para archivos grandes o reanudables, usa el puente local `studio_mcp.py` con `local_file_path` (transferencia por bloques)."
             ),
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "filename": {
                         "type": "string",
-                        "description": "Nombre del archivo con extensión (ej. 'pose_inicio.png').",
+                        "description": "Nombre del archivo con extensión (ej. 'brian-rigged-lite.glb'); se conserva la extensión y no se ejecuta el archivo.",
                     },
                     "data_base64": {
                         "type": "string",
-                        "description": "Contenido del archivo codificado en Base64 (o data URL).",
+                        "description": "Contenido codificado en Base64/data URL; máximo 500 MiB decodificado. Usa local_file_path en el puente para subida grande por bloques reanudables.",
                     },
                 },
                 "required": ["filename", "data_base64"],
@@ -1771,7 +1777,7 @@ def _build_mcp_tools_schema() -> List[Dict[str, Any]]:
         },
         {
             "name": "studio_comfy_import_asset",
-            "description": "Copia una imagen, vídeo o audio existente en los activos de Studio a la carpeta input de ComfyUI. No acepta rutas fuera de las carpetas de activos permitidas.",
+            "description": "Copia cualquier archivo existente en los activos permitidos de Studio (incluidos GLB/OBJ, pesos, ZIP y documentos) a input de ComfyUI. Máximo 500 MiB; bloquea rutas fuera de carpetas permitidas y nunca ejecuta el archivo.",
             "inputSchema": {"type": "object", "properties": {"rel_path": {"type": "string"}}, "required": ["rel_path"]},
         },
         {
@@ -2287,8 +2293,9 @@ def _execute_mcp_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
 
     # 7. Subir archivo Base64
     if name == "studio_upload_file_base64":
-        ensure_directories()
-        orig_name = Path(str(args.get("filename") or "archivo.png")).name
+        from studio.uploads import MAX_UPLOAD_BYTES, persist_upload_bytes
+        raw_name = str(args.get("filename") or "archivo.bin").replace("\\", "/").split("/")[-1]
+        orig_name = raw_name[:255] or "archivo.bin"
         raw_b64 = str(args.get("data_base64") or "").strip()
         if not raw_b64:
             return _guided_error(
@@ -2296,51 +2303,46 @@ def _execute_mcp_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
                 "No se recibió `data_base64` (ni `local_file_path` en el puente local).",
                 "Pasa `local_file_path` si usas `studio_mcp.py` o `data_base64` válido.",
             )
-        if "," in raw_b64 and raw_b64.startswith("data:"):
+        if raw_b64.startswith("data:") and "," in raw_b64:
             raw_b64 = raw_b64.split(",", 1)[1]
+        max_encoded = 4 * ((MAX_UPLOAD_BYTES + 2) // 3)
+        if len(raw_b64) > max_encoded:
+            estimated_bytes = len(raw_b64) * 3 // 4
+            return _guided_error(
+                "UPLOAD_TOO_LARGE",
+                f"El archivo codificado representa aproximadamente {estimated_bytes} bytes; límite {MAX_UPLOAD_BYTES} bytes (500 MiB).",
+                "Usa el puente local `studio_mcp.py` con `local_file_path` para transferir por bloques y reanudar.",
+            )
         try:
             binary = base64.b64decode(raw_b64)
         except Exception as exc:
             return _guided_error("INVALID_BASE64", f"Base64 inválido: {exc}", "Codifica el archivo en Base64 estándar.")
-
-        safe_stem = "".join(c if c.isalnum() or c in ("-", "_") else "_" for c in Path(orig_name).stem)[:40] or "mcp"
-        ext = Path(orig_name).suffix.lower() or ".png"
-        out_name = f"{safe_stem}_{datetime.now().strftime('%H%M%S')}_{uuid.uuid4().hex[:4]}{ext}"
-        dest = UPLOADS_DIR / out_name
-        dest.write_bytes(binary)
-
+        if len(binary) > MAX_UPLOAD_BYTES:
+            return _guided_error(
+                "UPLOAD_TOO_LARGE",
+                f"Tamaño recibido {len(binary)} bytes; límite {MAX_UPLOAD_BYTES} bytes (500 MiB).",
+                "Usa el puente local `studio_mcp.py` con `local_file_path` para transferir por bloques.",
+            )
         try:
-            if ext in (".png", ".jpg", ".jpeg", ".webp", ".bmp"):
-                w, h = verify_image_file(dest)
-                extra = {"width": w, "height": h, "type": "image"}
-            else:
-                pinfo = probe_media_info(dest)
-                extra = {
-                    "duration_seconds": pinfo["duration_seconds"],
-                    "width": pinfo["width"],
-                    "height": pinfo["height"],
-                    "type": "video" if pinfo["has_video"] else "audio",
-                }
+            import mimetypes
+            from studio.uploads import media_kind
+            upload_mime = mimetypes.guess_type(orig_name)[0] or "application/octet-stream"
+            asset = persist_upload_bytes(
+                binary, original_filename=orig_name, content_type=upload_mime,
+            )
         except Exception as exc:
-            dest.unlink(missing_ok=True)
-            return _guided_error("CORRUPT_MEDIA_FILE", f"Archivo inválido: {exc}", "Sube un PNG/JPG/MP4/WAV/MP3 íntegro.")
+            code = "CORRUPT_MEDIA_FILE" if "media_kind" in locals() and media_kind(orig_name, upload_mime) else "UPLOAD_FAILED"
+            return _guided_error(
+                code,
+                f"No se pudo guardar/validar el archivo ({type(exc).__name__}): {str(exc)[:600]}",
+                "Los archivos arbitrarios se guardan sin FFmpeg; multimedia declarada debe ser válida. El límite de subida es 500 MiB.",
+            )
 
         colab_console_log(
-            f"[MCP → Colab] Archivo subido: {out_name} ({round(len(binary) / 1024, 1)} KB, {extra['type']})",
+            f"[MCP → Colab] Archivo subido: {asset['filename']} ({asset['size_bytes']} bytes, {asset.get('type')})",
             icon="📥",
         )
-        return _ok_result(
-            {
-                "ok": True,
-                "asset": {
-                    "filename": out_name,
-                    "rel_path": f"uploads/{out_name}",
-                    "media_url": f"/media/uploads/{out_name}",
-                    "size_kb": round(len(binary) / 1024, 1),
-                    **extra,
-                },
-            }
-        )
+        return _ok_result({"ok": True, "asset": asset})
 
     # 8. Generar o editar imagen Qwen
     if name == "studio_generate_or_edit_image":
