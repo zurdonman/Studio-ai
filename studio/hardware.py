@@ -420,6 +420,7 @@ def build_full_session_log_document(
     loaded_summary: List[Dict[str, Any]],
     downloaded_models: List[Dict[str, Any]],
     fmt: str = "md",
+    external_model_inventory: Optional[Dict[str, Any]] = None,
 ) -> Tuple[str, str]:
     """
     Construye el informe completo de diagnóstico desde el encendido de Studio IA hasta el instante actual.
@@ -443,6 +444,7 @@ def build_full_session_log_document(
     jobs_chrono = sorted(jobs_list, key=lambda x: float(x.get("created_ts") or x.get("created_at") or 0.0))
 
     lines: List[str] = []
+    inventory = external_model_inventory or {}
     if ext == "md":
         lines.append("# 📄 Registro Completo de Sesión — Studio IA")
         lines.append("")
@@ -467,20 +469,45 @@ def build_full_session_log_document(
             )
         )
         lines.append(
-            "- **Modelos descargados en disco:** "
+            "- **Modelos descargados en el catálogo de Studio:** "
             + (
                 ", ".join(f"`{m.get('id')}` ({m.get('disk_gb')} GiB" + (f"; {m['details']}" if m.get("details") else "") + ")" for m in downloaded_models)
                 if downloaded_models
-                else "_Ninguno descargado en disco_"
+                else "_Ninguno registrado por el catálogo de Studio_"
             )
         )
+        inventory = external_model_inventory or {}
+        detected = inventory.get("models") or []
+        lines.append(f"- **Archivos de modelo detectados fuera del catálogo:** {inventory.get('model_file_count', 0)} (escaneo acotado{'; incompleto por límite de tiempo/archivos' if inventory.get('truncated') else ''}).")
+        lines.append("")
+        lines.append("### Rutas de modelos escaneadas y archivos detectados")
+        roots = inventory.get("paths_scanned") or []
+        if roots:
+            for root in roots:
+                state = "escaneada" if root.get("exists") else "no existe"
+                lines.append(f"- `{root.get('path')}` — {state}; {root.get('files_scanned', 0)} archivos inspeccionados" + (" (truncada)" if root.get("truncated") else ""))
+        else:
+            lines.append("- No se configuraron rutas de escaneo.")
+        if detected:
+            lines.append("")
+            lines.append("| Archivo de modelo | Tamaño | Repositorio HF detectado | Ruta |")
+            lines.append("|---|---:|---|---|")
+            for model in detected:
+                lines.append(
+                    f"| `{str(model.get('filename') or '').replace('|', '/')}` | {model.get('size_gib', 0)} GiB | "
+                    f"`{model.get('repo_id') or '—'}` | `{str(model.get('path') or '').replace('|', '/')}` |"
+                )
+            if inventory.get("models_omitted"):
+                lines.append(f"_Se omitieron {inventory['models_omitted']} archivos del listado; el total sí los incluye._")
+        else:
+            lines.append("- No se detectaron archivos de pesos por encima del umbral de 8 MiB en las rutas inspeccionadas.")
         lines.append("")
         lines.append(f"## 2. Resumen de Tareas Ejecutadas ({len(jobs_chrono)} en total)")
         if not jobs_chrono:
             lines.append("_Aún no se ha lanzado ninguna tarea pesada en esta sesión._")
         else:
-            lines.append("| # | Job ID | Estado | Duración | Tarea | Resultado / Error |")
-            lines.append("|---|---|---|---|---|---|")
+            lines.append("| # | Job ID | Estado | Duración | Coste estimado | Tarea | Resultado / Error |")
+            lines.append("|---|---|---|---:|---:|---|---|")
             for idx, j in enumerate(jobs_chrono, 1):
                 st = j.get("status", "?")
                 icon = {"completed": "✅", "failed": "❌", "cancelled": "🛑", "running": "⏳"}.get(st, "🔹")
@@ -490,7 +517,9 @@ def build_full_session_log_document(
                 outcome = err_str[:120] if err_str else (res_obj.get("rel_path") or res_obj.get("verdict") or "OK")
                 title_clean = str(j.get("title") or "").replace("|", "/")
                 outcome_clean = str(outcome).replace("|", "/").replace("\n", " ")
-                lines.append(f"| {idx} | `{j.get('id')}` | {icon} `{st}` | `{el}` | {title_clean} | `{outcome_clean}` |")
+                cost = j.get("estimated_compute_credits")
+                cost_text = f"{float(cost):.6f} u" if isinstance(cost, (int, float)) else "—"
+                lines.append(f"| {idx} | `{j.get('id')}` | {icon} `{st}` | `{el}` | `{cost_text}` | {title_clean} | `{outcome_clean}` |")
         lines.append("")
         lines.append("## 3. Detalle Paso a Paso por Tarea (Logs Internos y Errores)")
         if not jobs_chrono:
@@ -502,6 +531,46 @@ def build_full_session_log_document(
                     lines.append(f"- **Error detectado:** `{j.get('error')}`")
                 if j.get("result"):
                     lines.append(f"- **Resultado JSON:** `{json.dumps(j.get('result'), ensure_ascii=False)[:600]}`")
+                telemetry = j.get("resource_telemetry") or {}
+                if telemetry:
+                    top = telemetry.get("peak_process") or {}
+                    lines.append(
+                        f"- **Recursos pico:** RAM de tarea/cgroup {telemetry.get('peak_ram_used_gib', 0)} GiB; "
+                        f"RAM del sistema {telemetry.get('peak_system_ram_used_gib', 0)} GiB; "
+                        f"VRAM {telemetry.get('peak_vram_used_gib', 0)} GiB; "
+                        f"proceso principal `{top.get('name', 'no disponible')}` PID {top.get('pid', '—')} "
+                        f"({top.get('rss_gib', 0)} GiB RSS)."
+                    )
+                    if telemetry.get("oom_kill_detected"):
+                        lines.append(f"- **OOM del kernel:** detectado ({telemetry.get('oom_kill_delta', 0)} evento(s)).")
+                        for evidence in (telemetry.get("kernel_oom_evidence") or [])[-4:]:
+                            lines.append(f"  - `{evidence}`")
+                    samples = telemetry.get("samples") or []
+                    if samples:
+                        lines.append("- **Línea temporal RAM/VRAM (muestras cada ~5 s):**")
+                        for sample in samples[-48:]:
+                            when = datetime.fromtimestamp(float(sample.get("ts") or now.timestamp())).strftime("%H:%M:%S")
+                            gpu_sample = sample.get("gpu") or {}
+                            top_samples = sample.get("top_processes") or ([sample.get("top_process")] if sample.get("top_process") else [])
+                            process_summary = ", ".join(
+                                f"{proc.get('name', '—')} PID {proc.get('pid', '—')} ({proc.get('rss_gib', '?')} GiB)"
+                                for proc in top_samples[:3]
+                            ) or "no disponible"
+                            lines.append(
+                                f"  - `{when}` RAM de tarea/cgroup {sample.get('ram_used_gib', '?')} GiB; "
+                                f"RAM del sistema {sample.get('system_ram_used_gib', '?')} GiB; "
+                                f"VRAM {gpu_sample.get('used_gib', '?')} GiB; procesos principales: {process_summary}."
+                            )
+                result = j.get("result") or {}
+                downloads = result.get("downloaded_files") or result.get("downloads") or []
+                if downloads:
+                    lines.append("- **Descargas/archivos grandes detectados:**")
+                    for item in downloads[:100]:
+                        lines.append(
+                            f"  - `{item.get('filename')}` — {item.get('size_gib', round(float(item.get('size_bytes') or 0) / 1024**3, 3))} GiB; "
+                            f"{item.get('kind', 'archivo')}; origen `{item.get('source') or 'no inferido'}`; "
+                            f"duración {item.get('elapsed_seconds', j.get('elapsed_seconds', '?'))} s; destino `{item.get('path')}`."
+                        )
                 j_logs = j.get("logs") or []
                 if j_logs:
                     lines.append("```text")
@@ -509,6 +578,23 @@ def build_full_session_log_document(
                         lines.append(f"[{lg.get('time', '')}] ({lg.get('level', 'info')}) {lg.get('message', '')}")
                     lines.append("```")
                 lines.append("")
+        lines.append("## 3.5 Consultas repetidas de espera MCP agrupadas")
+        try:
+            from studio.mcp_wait_aggregation import wait_aggregation_snapshot
+            wait_groups = [group for group in wait_aggregation_snapshot() if int(group.get("count", 0)) > 1 or int(group.get("suppressed_after_terminal", 0)) > 0]
+        except Exception:
+            wait_groups = []
+        if wait_groups:
+            for group in wait_groups:
+                lines.append(
+                    f"- `studio_wait_for_job` job `{group.get('job_id')}`: {group.get('count')} llamadas agrupadas; "
+                    f"estado final `{group.get('terminal_status') or 'aún en ejecución/desconocido'}`; "
+                    f"repeticiones tras estado final suprimidas: {group.get('suppressed_after_terminal', 0)}; "
+                    f"rango {group.get('started_ts_iso')} → {group.get('last_ts_iso')}."
+                )
+        else:
+            lines.append("_No se agruparon esperas repetidas._")
+        lines.append("")
         lines.append(f"## 4. Registro Detallado Persistente (eventos estructurados, JSONL)")
         try:
             from studio import app_log as _app_log
@@ -536,10 +622,39 @@ def build_full_session_log_document(
         lines.append(f"Exportado: {now.strftime('%Y-%m-%d %H:%M:%S')} (Activo: {up_h}h {up_m}m {up_sec}s)")
         lines.append(f"GPU: {gpu.get('gpu_name', 'CPU')} | VRAM: {gpu.get('vram_used_gb', 0)}/{gpu.get('vram_total_gb', 0)} GB")
         lines.append(f"RAM: {ram['used_gb']}/{ram['total_gb']} GB | Disco libre: {disk['free_gb']} GB")
+        lines.append(f"--- MODELOS EN DISCO FUERA DEL CATÁLOGO ({inventory.get('model_file_count', 0)}) ---")
+        for root in (inventory.get("paths_scanned") or []):
+            lines.append(f"Escaneada: {root.get('path')} | existe={root.get('exists')} | archivos={root.get('files_scanned', 0)}")
+        for model in inventory.get("models") or []:
+            lines.append(f"MODELO | {model.get('size_gib')} GiB | {model.get('repo_id') or 'repo desconocido'} | {model.get('path')}")
+        try:
+            from studio.mcp_wait_aggregation import wait_aggregation_snapshot
+            wait_groups = [group for group in wait_aggregation_snapshot() if int(group.get("count", 0)) > 1 or int(group.get("suppressed_after_terminal", 0)) > 0]
+        except Exception:
+            wait_groups = []
+        lines.append("--- ESPERAS MCP AGRUPADAS ---")
+        for group in wait_groups:
+            lines.append(f"job={group.get('job_id')} llamadas={group.get('count')} status={group.get('terminal_status') or 'running/unknown'} post-final-suppressed={group.get('suppressed_after_terminal')} rango={group.get('started_ts_iso')}..{group.get('last_ts_iso')}")
         lines.append("")
         lines.append(f"--- TAREAS EJECUTADAS ({len(jobs_chrono)}) ---")
         for idx, j in enumerate(jobs_chrono, 1):
-            lines.append(f"[{idx}] {j.get('id')} | {j.get('status')} | {j.get('elapsed_seconds', 0)}s | {j.get('title')}")
+            cost = j.get("estimated_compute_credits")
+            lines.append(f"[{idx}] {j.get('id')} | {j.get('status')} | {j.get('elapsed_seconds', 0)}s | coste estimado={cost if cost is not None else 'n/d'} u | {j.get('title')}")
+            telemetry = j.get("resource_telemetry") or {}
+            if telemetry:
+                top = telemetry.get("peak_process") or {}
+                lines.append(f"    PICO RAM tarea/cgroup={telemetry.get('peak_ram_used_gib', 0)} GiB; RAM sistema={telemetry.get('peak_system_ram_used_gib', 0)} GiB; VRAM={telemetry.get('peak_vram_used_gib', 0)} GiB; proceso={top.get('name', 'n/d')} PID={top.get('pid', 'n/d')} RSS={top.get('rss_gib', 0)} GiB")
+                if telemetry.get("oom_kill_detected"):
+                    lines.append(f"    OOM KILL detectado: delta={telemetry.get('oom_kill_delta', 0)}; evidencia={telemetry.get('kernel_oom_evidence', [])[-4:]}")
+                for sample in (telemetry.get("samples") or [])[-48:]:
+                    stamp = datetime.fromtimestamp(float(sample.get("ts") or now.timestamp())).strftime("%H:%M:%S")
+                    gpu_sample = sample.get("gpu") or {}
+                    top_samples = sample.get("top_processes") or ([sample.get("top_process")] if sample.get("top_process") else [])
+                    lines.append(f"    {stamp} RAM_tarea/cgroup={sample.get('ram_used_gib', '?')} GiB RAM_sistema={sample.get('system_ram_used_gib', '?')} GiB VRAM={gpu_sample.get('used_gib', '?')} GiB procesos_principales={top_samples[:3]}")
+            result = j.get("result") or {}
+            for item in (result.get("downloaded_files") or result.get("downloads") or [])[:100]:
+                size_gib = item.get("size_gib") or round(float(item.get("size_bytes") or 0) / 1024**3, 3)
+                lines.append(f"    DESCARGA | {item.get('filename')} | {size_gib} GiB | {item.get('source') or 'origen no inferido'} | {item.get('path')}")
             if j.get("error"):
                 lines.append(f"    ERROR: {j.get('error')}")
             for lg in j.get("logs") or []:

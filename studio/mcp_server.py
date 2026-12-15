@@ -1839,12 +1839,17 @@ def _execute_mcp_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         for k, v in args.items()
     }
     compact_json = json.dumps(compact_args, ensure_ascii=False)[:650]
-    colab_console_log(
-        f"[MCP → Studio IA] Agente ejecutó «{name}» · args={compact_json}",
-        icon="🤖",
-    )
-    from studio.agent_activity import record_agent_activity
-    record_agent_activity("mcp", "tool_start", f"{name} · args={compact_json}")
+    log_tool_start = True
+    if name == "studio_wait_for_job" and not bool(args.get("cancel", False)):
+        from studio.mcp_wait_aggregation import begin_wait
+        log_tool_start, _wait_group = begin_wait(str(args.get("job_id") or "unknown"))
+    if log_tool_start:
+        colab_console_log(
+            f"[MCP → Studio IA] Agente ejecutó «{name}» · args={compact_json}",
+            icon="🤖",
+        )
+        from studio.agent_activity import record_agent_activity
+        record_agent_activity("mcp", "tool_start", f"{name} · args={compact_json}")
 
     if name == "studio_run_shell":
         try:
@@ -3239,10 +3244,13 @@ def _execute_mcp_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
             for m in catalog_manager.get_all_definitions()
             if not m.get("builtin_no_download") and catalog_manager.is_downloaded(m["id"])
         ]
+        from studio.disk_inventory import scan_model_files
+        external_inventory = scan_model_files()
         log_filename, log_content = build_full_session_log_document(
             jobs_list=job_manager.list_jobs(limit=500, include_logs=True),
             loaded_summary=memory_manager.status_summary(),
             downloaded_models=downloaded_models,
+            external_model_inventory=external_inventory,
             fmt=fmt,
         )
         logs_dir = OUTPUTS_DIR / "logs"
@@ -3584,9 +3592,23 @@ def _dispatch_single_jsonrpc(msg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
                 "Revisa el estado con `studio_get_state_and_manual` antes de reintentar.",
             )
         summary, level = _mcp_result_activity_summary(t_name, call_res)
-        from studio.agent_activity import record_agent_activity
-        record_agent_activity("mcp", "tool_result", f"{t_name} · {summary}", level=level)
-        colab_console_log(f"[MCP ← Studio IA] {t_name} · {summary}", icon="✅" if level == "success" else "⚠️")
+        should_log_result = True
+        result_message = f"{t_name} · {summary}"
+        if t_name == "studio_wait_for_job" and not bool(t_args.get("cancel", False)):
+            try:
+                parsed_summary = json.loads(summary)
+            except (ValueError, TypeError):
+                parsed_summary = {}
+            from studio.mcp_wait_aggregation import finish_wait
+            should_log_result, result_message = finish_wait(
+                str(t_args.get("job_id") or "unknown"),
+                str(parsed_summary.get("status") or parsed_summary.get("error_code") or "unknown"),
+                summary,
+            )
+        if should_log_result:
+            from studio.agent_activity import record_agent_activity
+            record_agent_activity("mcp", "tool_result", result_message, level=level)
+            colab_console_log(f"[MCP ← Studio IA] {result_message}", icon="✅" if level == "success" else "⚠️")
         return {"jsonrpc": "2.0", "id": req_id, "result": call_res}
 
     if method == "resources/list":

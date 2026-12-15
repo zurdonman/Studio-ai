@@ -175,7 +175,10 @@ async def _log_every_request(request: Request, call_next):
                           error=str(exc))
         raise
     duration_ms = round((time.time() - started) * 1000, 1)
-    if str(request.url.path).startswith(("/api", "/mcp")):
+    request_path = str(request.url.path)
+    # MCP JSON-RPC calls have structured tool/protocol events; don't double-log
+    # every POST /mcp poll here (notably repeated studio_wait_for_job calls).
+    if request_path.startswith(("/api", "/mcp")) and not (request_path == "/mcp" and request.method == "POST"):
         from studio import app_log
 
         app_log.log_event("api", "request", method=request.method, path=str(request.url.path),
@@ -2647,10 +2650,13 @@ def _generate_current_session_report(fmt: str = "md") -> tuple[str, str]:
         downloaded.append({"id": "ltx-2.5-gguf-shared-inventory", "name": "LTX 2.5 GGUF, FP8 y componentes compartidos", "category": "video",
                            "disk_gb": round(sum(path.stat().st_size for path, _ in existing) / 1024**3, 2),
                            "details": f"{sum(path.stat().st_size == item[4] for path, item in existing)}/{len(unique_files)} archivos con tamaño esperado; comunes contados una vez; hashes no comprobados al exportar"})
+    from studio.disk_inventory import scan_model_files
+    external_inventory = scan_model_files()
     return build_full_session_log_document(
         jobs_list=job_manager.list_jobs(limit=500, include_logs=True),
         loaded_summary=memory_manager.status_summary(),
         downloaded_models=downloaded,
+        external_model_inventory=external_inventory,
         fmt=fmt,
     )
 
