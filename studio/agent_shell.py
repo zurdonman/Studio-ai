@@ -10,9 +10,11 @@ import os
 import re
 import signal
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
 from typing import Any, Dict, List, Tuple
 
 from studio.jobs import JobCancelledError
@@ -134,6 +136,45 @@ def _terminate_group(process: subprocess.Popen[Any]) -> None:
         pass
 
 
+def _download_source_hints(command: str) -> List[str]:
+    hints: List[str] = []
+    safe = _redact(command)
+    for token in safe.replace("\"", " ").replace("'", " ").split():
+        if token.startswith(("https://", "http://")):
+            raw_url = token.rstrip(",;)]}")
+            try:
+                parsed = urlsplit(raw_url)
+                host = parsed.hostname or ""
+                if parsed.port:
+                    host = f"{host}:{parsed.port}"
+                # Query, fragment and userinfo can carry signed URLs or tokens.
+                value = urlunsplit((parsed.scheme, host, parsed.path, "", ""))
+            except ValueError:
+                value = ""
+            if value and value not in hints:
+                hints.append(value[:500])
+    for marker in ("hf_hub_download", "model_info"):
+        cursor = 0
+        while len(hints) < 12:
+            idx = safe.find(marker, cursor)
+            if idx < 0:
+                break
+            cursor = idx + len(marker)
+            tail = safe[cursor:cursor + 1200]
+            quotes = [pos for pos in (tail.find("\""), tail.find("'")) if pos >= 0]
+            if not quotes:
+                continue
+            quote_pos = min(quotes)
+            quote = tail[quote_pos]
+            end = tail.find(quote, quote_pos + 1)
+            if end < 0:
+                continue
+            value = tail[quote_pos + 1:end].strip()
+            if "/" in value and value not in hints:
+                hints.append(value[:300])
+    return hints[:12]
+
+
 def run_shell_command(job: Any, command: str, cwd: Path, timeout_seconds: int) -> Dict[str, Any]:
     """Run a full Bash command in the Colab VM as an MCP-managed job."""
     command_hash = hashlib.sha256(command.encode("utf-8", "replace")).hexdigest()
@@ -143,10 +184,27 @@ def run_shell_command(job: Any, command: str, cwd: Path, timeout_seconds: int) -
     job.log(f"Shell iniciada · sha256={command_hash[:12]} · cwd={cwd} · timeout={timeout_seconds}s", step="Ejecutando Bash en VM")
     job.log(f"Comando: {safe_command}", step="Comando MCP")
     started = time.monotonic()
+    from studio.disk_inventory import compare_file_snapshots, download_scan_roots, snapshot_large_files
+    scan_roots = download_scan_roots(cwd)
+    before_files = snapshot_large_files(scan_roots)
+    background_root = None
+    child_env = os.environ.copy()
+    try:
+        from studio.background_processes import command_uses_nohup, prepare_nohup_shim
+        if command_uses_nohup(command):
+            from studio.config import DATA_ROOT
+            background_root = DATA_ROOT / "state" / "background_jobs" / f"shell-{job.id}"
+            package_root = str(Path(__file__).resolve().parent.parent)
+            child_env["STUDIO_PYTHON"] = sys.executable
+            child_env["PYTHONPATH"] = package_root + os.pathsep + child_env.get("PYTHONPATH", "")
+            child_env = prepare_nohup_shim(background_root, child_env) or child_env
+    except Exception as exc:
+        job.log(f"No se pudo preparar el seguimiento nohup: {type(exc).__name__}", level="warning")
+        background_root = None
     proc = subprocess.Popen(
         command,
         cwd=str(cwd),
-        env=os.environ.copy(),
+        env=child_env,
         shell=True,
         executable="/bin/bash",
         stdout=subprocess.PIPE,
@@ -193,6 +251,54 @@ def run_shell_command(job: Any, command: str, cwd: Path, timeout_seconds: int) -
     stderr = _redact(b"".join(stderr_chunks).decode("utf-8", "replace"))
     code = proc.returncode
     elapsed = round(time.monotonic() - started, 2)
+    downloads: List[Dict[str, Any]] = []
+    download_scan_truncated = bool(before_files.get("truncated"))
+    try:
+        after_files = snapshot_large_files(scan_roots)
+        download_scan_truncated = download_scan_truncated or bool(after_files.get("truncated"))
+        downloads = compare_file_snapshots(before_files, after_files)
+        source_hints = _download_source_hints(command)
+        for item in downloads[:80]:
+            item["size_gib"] = round(item["size_bytes"] / 1024**3, 3)
+            item["elapsed_seconds"] = elapsed
+            item["source"] = ", ".join(source_hints) if source_hints else "origen no inferido; detectado por delta de disco"
+            job.log(
+                f"Archivo grande detectado: {item['filename']} · {item['size_gib']} GiB · "
+                f"{item['kind']} · origen {item['source']} · {item['path']}",
+                step="Descarga/archivo detectado",
+                emit_console=False,
+            )
+        if download_scan_truncated:
+            job.log("El escaneo de cambios de disco alcanzó su límite; la lista de archivos puede ser parcial.", level="warning", emit_console=False)
+    except Exception as exc:
+        download_scan_truncated = True
+        job.log(f"No se pudo comparar el disco antes/después: {type(exc).__name__}", level="warning", emit_console=False)
+
+    background_processes: List[Dict[str, Any]] = []
+    if background_root is not None:
+        deadline = time.monotonic() + 0.5
+        while time.monotonic() < deadline and not list(background_root.glob("process-*.json")):
+            time.sleep(0.025)
+        try:
+            from studio.background_processes import register_process_monitors
+            from studio.jobs import job_manager
+            background_processes = register_process_monitors(
+                background_root,
+                job.id,
+                submit_job=job_manager.submit,
+                before_files=before_files,
+                scan_roots=[str(path) for path in scan_roots],
+            )
+            for tracked in background_processes:
+                job.log(
+                    f"Proceso desacoplado registrado como tarea {tracked['job_id']} · PID {tracked['pid']} · "
+                    f"{tracked.get('status')} · log={tracked.get('log_path') or 'no detectado'}",
+                    step="Proceso en segundo plano",
+                    emit_console=False,
+                )
+        except Exception as exc:
+            job.log(f"No se pudieron registrar procesos nohup: {type(exc).__name__}", level="warning", emit_console=False)
+
     level = "success" if code == 0 and not timed_out else "warning"
     summary = f"Shell finalizada · exit_code={code} · timeout={timed_out} · {elapsed}s · stdout={len(stdout)} chars · stderr={len(stderr)} chars"
     job.log(summary, level=level, step="Shell completada" if level == "success" else "Shell finalizada con aviso")
@@ -208,4 +314,7 @@ def run_shell_command(job: Any, command: str, cwd: Path, timeout_seconds: int) -
         "stdout_truncated": bool(stdout_state["truncated"]),
         "stderr_truncated": bool(stderr_state["truncated"]),
         "output_limit_bytes_per_stream": MAX_OUTPUT_BYTES,
+        "downloaded_files": downloads[:80],
+        "download_scan_truncated": download_scan_truncated,
+        "background_processes": background_processes,
     }

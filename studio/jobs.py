@@ -44,6 +44,19 @@ class JobRecord:
         self.error: Optional[str] = None
         self.cancel_requested: bool = False
         self.memory_protection: Dict[str, Any] = {}
+        self.resource_telemetry: Dict[str, Any] = {
+            "interval_seconds": 5,
+            "samples": [],
+            "peak_ram_used_gib": 0.0,
+            "peak_system_ram_used_gib": 0.0,
+            "peak_vram_used_gib": 0.0,
+            "peak_process": None,
+            "oom_kill_detected": False,
+            "oom_kill_delta": 0,
+            "kernel_oom_evidence": [],
+        }
+        self.gpu_hourly_rate: Optional[float] = None
+        self.estimated_compute_credits: Optional[float] = None
         self._lock = threading.Lock()
         self.log(f"En cola: {title}", emit_console=False)
 
@@ -95,7 +108,7 @@ class JobRecord:
             pass
         # Keep the live agent feed in sync with MCP-created work and VM shell output.
         # UI-originated jobs remain in their normal per-job log unless explicitly marked.
-        if self.kind == "shell" or self.title.startswith("[MCP]") or self.kind == "comfy_workspace":
+        if self.kind in {"shell", "background_process"} or self.title.startswith("[MCP]") or self.kind == "comfy_workspace":
             try:
                 from studio.agent_activity import record_agent_activity
 
@@ -114,6 +127,48 @@ class JobRecord:
             }
             icon = icon_map.get(level, "🔹")
             colab_console_log(f"[{cur_pct:5.1f}%] {message}", icon=icon)
+
+    def record_resource_sample(self, sample: Dict[str, Any]) -> None:
+        with self._lock:
+            samples = self.resource_telemetry["samples"]
+            samples.append(dict(sample))
+            if len(samples) > 720:
+                del samples[: len(samples) - 720]
+            ram = float(sample.get("ram_used_gib") or 0.0)
+            self.resource_telemetry["peak_ram_used_gib"] = max(self.resource_telemetry["peak_ram_used_gib"], ram)
+            system_ram = float(sample.get("system_ram_used_gib") or 0.0)
+            self.resource_telemetry["peak_system_ram_used_gib"] = max(
+                self.resource_telemetry["peak_system_ram_used_gib"], system_ram
+            )
+            gpu = sample.get("gpu") or {}
+            vram = float(gpu.get("used_gib") or 0.0)
+            self.resource_telemetry["peak_vram_used_gib"] = max(self.resource_telemetry["peak_vram_used_gib"], vram)
+            top = sample.get("top_process")
+            if top and float(top.get("rss_gib") or 0.0) >= float((self.resource_telemetry.get("peak_process") or {}).get("rss_gib") or 0.0):
+                self.resource_telemetry["peak_process"] = dict(top)
+
+    def record_oom_kill(self, delta: int, evidence: List[str]) -> None:
+        with self._lock:
+            self.resource_telemetry["oom_kill_detected"] = True
+            self.resource_telemetry["oom_kill_delta"] = max(
+                int(self.resource_telemetry.get("oom_kill_delta") or 0), int(delta)
+            )
+            self.resource_telemetry["kernel_oom_evidence"] = list(evidence or [])[-12:]
+        detail = evidence[-1] if evidence else "dmesg no accesible; se detectó incremento en memory.events:oom_kill"
+        self.log(
+            f"El kernel registró {delta} evento(s) OOM-kill durante esta tarea. {detail}",
+            level="error",
+            step="Posible OOM del kernel",
+        )
+        try:
+            from studio import app_log
+            app_log.log_event(
+                "job", "job_oom_kill", level="error", job_id=self.id,
+                kind=self.kind, title=self.title, oom_kill_delta=delta,
+                kernel_evidence=evidence[-12:],
+            )
+        except Exception:
+            pass
 
     def heartbeat(
         self,
@@ -194,6 +249,12 @@ class JobRecord:
                 ),
                 "cancel_requested": self.cancel_requested,
                 "memory_protection": dict(self.memory_protection),
+                "resource_telemetry": {
+                    **{key: value for key, value in self.resource_telemetry.items() if key != "samples"},
+                    "samples": [dict(sample) for sample in self.resource_telemetry.get("samples", [])[-120:]],
+                },
+                "gpu_hourly_rate": self.gpu_hourly_rate,
+                "estimated_compute_credits": self.estimated_compute_credits,
                 "result": self.result,
                 "error": self.error,
                 "log_count": len(self.logs),
@@ -210,6 +271,11 @@ class JobManager:
         self._lock = threading.Lock()
         self._executor = ThreadPoolExecutor(
             max_workers=max_workers, thread_name_prefix="studio-job"
+        )
+        # Detached process monitors can outlive a generation job for hours. Keep
+        # them off the scarce worker pool so they cannot starve user-facing work.
+        self._background_executor = ThreadPoolExecutor(
+            max_workers=16, thread_name_prefix="studio-background-monitor"
         )
 
     def submit(
@@ -240,6 +306,7 @@ class JobManager:
         def _runner() -> None:
             job.status = "running"
             job.started_ts = time.time()
+            resource_sampler = None
             colab_console_log(f"═══ INICIO DE TAREA ({job.id}): {title} ═══", icon="🚀")
             job.log(f"Iniciando: {title}", progress=1.0, step="Iniciando...", emit_console=False)
             try:
@@ -250,25 +317,44 @@ class JobManager:
                 pass
             try:
                 job.check_cancelled()
+                try:
+                    from studio.job_telemetry import JobResourceSampler
+                    resource_sampler = JobResourceSampler(job)
+                    resource_sampler.start()
+                except Exception:
+                    resource_sampler = None
                 res = fn(job)
                 job.check_cancelled()
                 job.result = res or {}
-                job.status = "completed"
+                background_failed = bool(
+                    job.kind == "background_process"
+                    and isinstance(job.result, dict)
+                    and job.result.get("ok") is False
+                )
+                job.status = "failed" if background_failed else "completed"
+                if background_failed:
+                    job.error = (
+                        f"Proceso en segundo plano terminó con exit_code={job.result.get('exit_code')} "
+                        f"(estado={job.result.get('status')})."
+                    )
                 job.finished_ts = time.time()
                 dt = round(job.finished_ts - (job.started_ts or job.finished_ts), 1)
-                job.speed_text = f"Completado en {dt}s"
+                job.speed_text = f"Completado en {dt}s" if not background_failed else "Proceso fallido"
                 job.log(
-                    f"Completado y verificado en {dt}s: {title}",
-                    level="success",
+                    (f"Proceso de fondo finalizado con error en {dt}s: {job.error}" if background_failed
+                     else f"Completado y verificado en {dt}s: {title}"),
+                    level="error" if background_failed else "success",
                     progress=100.0,
-                    step="Completado (100%)",
+                    step="Proceso en segundo plano fallido" if background_failed else "Completado (100%)",
                 )
                 try:
                     from studio import app_log
 
-                    app_log.log_event("job", "job_done", level="success", job_id=job.id,
-                                      kind=job.kind, title=title, duration_seconds=dt,
-                                      result=job.result)
+                    app_log.log_event("job", "job_error" if background_failed else "job_done",
+                                      level="error" if background_failed else "success",
+                                      job_id=job.id, kind=job.kind, title=title,
+                                      duration_seconds=dt, result=job.result,
+                                      error=job.error if background_failed else None)
                 except Exception:
                     pass
             except JobCancelledError as ce:
@@ -302,11 +388,31 @@ class JobManager:
                 except Exception:
                     pass
             finally:
+                if resource_sampler is not None:
+                    try:
+                        resource_sampler.stop()
+                    except Exception:
+                        pass
+                try:
+                    elapsed = max(0.0, (job.finished_ts or time.time()) - (job.started_ts or time.time()))
+                    snap = hardware_tracker.get_snapshot(active_jobs_count=self.active_count())
+                    job.gpu_hourly_rate = float((snap.get("credits") or {}).get("hourly_rate") or 0.0)
+                    job.estimated_compute_credits = round(elapsed * job.gpu_hourly_rate / 3600.0, 6)
+                    from studio import app_log
+                    app_log.log_event(
+                        "job", "job_cost_estimate", job_id=job.id, kind=job.kind, title=job.title,
+                        duration_seconds=round(elapsed, 3), gpu_hourly_rate=job.gpu_hourly_rate,
+                        estimated_compute_credits=job.estimated_compute_credits,
+                        is_estimate=True,
+                    )
+                except Exception:
+                    pass
                 if job.status in ("failed", "cancelled"):
                     from studio.memory_manager import flush_ram_and_vram
                     flush_ram_and_vram()
 
-        self._executor.submit(_runner)
+        executor = self._background_executor if kind == "background_process" else self._executor
+        executor.submit(_runner)
         return job
 
     def get(self, job_id: str) -> Optional[JobRecord]:
