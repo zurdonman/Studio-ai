@@ -24,6 +24,9 @@
     voices: [],
     jobs: [],
     selectedJobId: null,
+    agentActivity: [],
+    agentActivityCursor: 0,
+    logViewMode: "agent",
     watchedJobs: new Set(),
     completedHandled: new Set(),
     baseImage: null, // { rel_path, media_url, filename, width, height }
@@ -164,6 +167,8 @@
 
   // ==================== TELEMETRÍA Y TRABAJOS (POLLING) ====================
   let _pollTimer = null;
+  let _agentActivityTimer = null;
+  let _agentActivityPolling = false;
   let _statusRequestSeq = 0;
   let _statusAppliedSeq = 0;
 
@@ -323,6 +328,76 @@
     }
   }
 
+  function renderActivityFeed() {
+    const logBox = $("log-console");
+    if (!logBox) return;
+    if (!state.agentActivity.length) {
+      logBox.innerHTML = '<div class="log-empty">Esperando actividad del agente. Las llamadas MCP, comandos de shell, salidas y resultados aparecerán aquí.</div>';
+      return;
+    }
+    logBox.innerHTML = state.agentActivity.map((event) =>
+      `<div class="log-line ${escapeHtml(event.level || "info")}"><span class="log-time">[${escapeHtml(event.time || "")}]</span><strong>${escapeHtml(event.source || "agente")}/${escapeHtml(event.event || "acción")}</strong> ${escapeHtml(event.message || "")}</div>`
+    ).join("");
+    logBox.scrollTop = logBox.scrollHeight;
+  }
+
+  function renderJobLog(job) {
+    const logBox = $("log-console");
+    if (!logBox) return;
+    if (!job || !Array.isArray(job.logs) || !job.logs.length) {
+      logBox.innerHTML = '<div class="log-empty">Selecciona un trabajo para ver sus pasos detallados.</div>';
+      return;
+    }
+    logBox.innerHTML = job.logs.map((ln) =>
+      `<div class="log-line ${escapeHtml(ln.level)}"><span class="log-time">[${escapeHtml(ln.time)}]</span>${escapeHtml(ln.message)}</div>`
+    ).join("");
+    logBox.scrollTop = logBox.scrollHeight;
+  }
+
+  function updateLogViewButtons() {
+    const agent = $("log-view-agent");
+    const job = $("log-view-job");
+    if (agent) agent.className = `btn btn-sm ${state.logViewMode === "agent" ? "btn-primary" : "btn-ghost"}`;
+    if (job) job.className = `btn btn-sm ${state.logViewMode === "job" ? "btn-primary" : "btn-ghost"}`;
+  }
+
+  async function pollAgentActivity() {
+    if (_agentActivityPolling) return;
+    _agentActivityPolling = true;
+    try {
+      const data = await api(`/api/agent/activity?after=${state.agentActivityCursor}&limit=300`, { headers: { "X-Studio-UI": "1" } });
+      let changed = false;
+      if (data.dropped) {
+        state.agentActivity.push({ source: "feed", event: "notice", level: "warning", time: new Date().toLocaleTimeString(), message: "Se omitieron eventos antiguos del búfer en vivo." });
+        changed = true;
+      }
+      const events = data.events || [];
+      if (events.length) {
+        state.agentActivity.push(...events);
+        if (state.agentActivity.length > 500) state.agentActivity.splice(0, state.agentActivity.length - 500);
+        state.agentActivityCursor = data.cursor || events[events.length - 1].id;
+        changed = true;
+      } else if (state.agentActivityCursor === 0) {
+        state.agentActivityCursor = data.cursor || 0;
+      }
+      if (changed && state.logViewMode === "agent") renderActivityFeed();
+    } catch (_e) {
+      // La actividad global es complementaria: no bloquea el sondeo de hardware/jobs.
+    } finally {
+      _agentActivityPolling = false;
+    }
+  }
+
+  function startAgentActivityPolling() {
+    async function tick() {
+      await pollAgentActivity();
+      const active = state.jobs.some((job) => job.status === "running" || job.status === "queued");
+      _agentActivityTimer = setTimeout(tick, active ? 600 : 1500);
+    }
+    if (_agentActivityTimer) clearTimeout(_agentActivityTimer);
+    tick();
+  }
+
   function renderJobs(jobs) {
     state.jobs = jobs || [];
     const running = state.jobs.filter((j) => j.status === "running" || j.status === "queued");
@@ -451,18 +526,10 @@
       }
     }
 
-    // Mostrar logs del trabajo seleccionado
+    // El feed del agente es la vista predeterminada; el usuario puede cambiar al log detallado de un job.
     const chosen = state.jobs.find((j) => j.id === state.selectedJobId) || state.jobs[0];
-    const logBox = $("log-console");
-    if (chosen && Array.isArray(chosen.logs) && chosen.logs.length > 0) {
-      logBox.innerHTML = chosen.logs
-        .map(
-          (ln) =>
-            `<div class="log-line ${escapeHtml(ln.level)}"><span class="log-time">[${escapeHtml(ln.time)}]</span>${escapeHtml(ln.message)}</div>`
-        )
-        .join("");
-      logBox.scrollTop = logBox.scrollHeight;
-    }
+    updateLogViewButtons();
+    if (state.logViewMode === "job") renderJobLog(chosen);
 
     // Lista de trabajos recientes
     const listEl = $("recent-jobs-list");
@@ -489,6 +556,7 @@
     listEl.querySelectorAll(".job-row").forEach((row) => {
       row.addEventListener("click", () => {
         state.selectedJobId = row.dataset.jid;
+        state.logViewMode = "job";
         renderJobs(state.jobs);
       });
     });
@@ -5121,6 +5189,19 @@
     setupMaskCanvas();
     bindEvents();
     bindHiggsfieldEvents();
+    updateLogViewButtons();
+    renderActivityFeed();
+    $("log-view-agent")?.addEventListener("click", () => {
+      state.logViewMode = "agent";
+      updateLogViewButtons();
+      renderActivityFeed();
+    });
+    $("log-view-job")?.addEventListener("click", () => {
+      state.logViewMode = "job";
+      updateLogViewButtons();
+      const chosen = state.jobs.find((j) => j.id === state.selectedJobId) || state.jobs[0];
+      renderJobLog(chosen);
+    });
     await Promise.all([loadCatalog(), loadVoices(), loadAssets()]);
     await loadHiggsfieldCatalog();
     if ($("select-image-model")) applyImageModelDefaults($("select-image-model").value);
@@ -5132,6 +5213,7 @@
     }
     syncVideoSubmodeUI();
     startAdaptivePolling();
+    startAgentActivityPolling();
   }
 
   // El cableado de los botones del canal vive en un listener propio (al final del

@@ -93,6 +93,18 @@ class JobRecord:
             )
         except Exception:
             pass
+        # Keep the live agent feed in sync with MCP-created work and VM shell output.
+        # UI-originated jobs remain in their normal per-job log unless explicitly marked.
+        if self.kind == "shell" or self.title.startswith("[MCP]") or self.kind == "comfy_workspace":
+            try:
+                from studio.agent_activity import record_agent_activity
+
+                record_agent_activity(
+                    "job", "job_log", f"{self.id} · {message}", level=level, job_id=self.id
+                )
+            except Exception:
+                pass
+
         if emit_console:
             icon_map = {
                 "info": "🔹",

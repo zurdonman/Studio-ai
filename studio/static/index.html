@@ -1954,9 +1954,14 @@
         </div>
       </div>
 
+      <div class="row-gap" style="margin:8px 0 6px;">
+        <button type="button" class="btn btn-primary btn-sm" id="log-view-agent">🤖 Agente / MCP / Shell</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="log-view-job">Trabajo seleccionado</button>
+      </div>
+
       <!-- Consola de pasos línea a línea -->
-      <div class="log-console" id="log-console">
-        <div class="log-empty">Cada paso, porcentaje de descarga, velocidad y verificación de archivo se mostrará aquí con hora exacta.</div>
+      <div class="log-console" id="log-console" aria-live="polite">
+        <div class="log-empty">Esperando actividad. Aquí aparecerán en directo las llamadas MCP, la salida de shell, los trabajos y sus resultados.</div>
       </div>
 
       <!-- Historial de trabajos recientes -->

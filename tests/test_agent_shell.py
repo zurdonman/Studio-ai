@@ -10,9 +10,16 @@ from studio.agent_shell import MAX_OUTPUT_BYTES, run_shell_command, validate_she
 
 class DummyJob:
     cancel_requested = False
+    id = "test-shell-job"
+
+    def __init__(self):
+        self.logs = []
 
     def heartbeat(self, **kwargs):
         pass
+
+    def log(self, message, **kwargs):
+        self.logs.append(message)
 
 
 def test_validate_shell_request_requires_existing_cwd_and_bounded_timeout(tmp_path):
@@ -33,13 +40,23 @@ def test_shell_command_returns_exit_code_and_redacts_known_secret(monkeypatch, t
     monkeypatch.setenv("STUDIO_TEST_API_KEY", "shh-this-is-private-123")
     command, cwd, timeout = validate_shell_request("printf '%s' \"$STUDIO_TEST_API_KEY\"", tmp_path, 5)
 
-    result = run_shell_command(DummyJob(), command, cwd, timeout)
+    job = DummyJob()
+    result = run_shell_command(job, command, cwd, timeout)
 
+    assert any("[stdout] [REDACTED]" in line for line in job.logs)
     assert result["ok"] is True
     assert result["exit_code"] == 0
     assert result["stdout"] == "[REDACTED]"
     assert "shh-this-is-private-123" not in repr(result)
     assert result["command_sha256"]
+
+
+def test_shell_output_redacts_secret_assignments_even_without_known_env_value():
+    from studio.agent_shell import _redact
+
+    line = "STUDIO_TEST_TOKEN=custom_secret_9988"
+    assert _redact(line) == "STUDIO_TEST_TOKEN=[REDACTED]"
+    assert _redact("studio --api-key 'private key 123'") == "studio --api-key [REDACTED]"
 
 
 def test_shell_command_caps_output_and_kills_process_on_timeout(tmp_path):
@@ -76,5 +93,23 @@ def test_mcp_shell_tool_is_registered_queued_and_does_not_log_command(monkeypatc
     assert command not in "\n".join(console)
     assert command not in captured["title"]
 
-    result = captured["fn"](DummyJob())
+    job = DummyJob()
+    result = captured["fn"](job)
     assert result["stdout"] == "secret-command-text"
+    assert any("[stdout] secret-command-text" in line for line in job.logs)
+
+    from studio.agent_activity import get_agent_activity
+    events = get_agent_activity(0, 500)["events"]
+    assert any(event["event"] == "tool_start" and "studio_run_shell" in event["message"] for event in events)
+
+
+def test_mcp_job_logs_are_added_to_live_agent_activity():
+    from studio.agent_activity import get_agent_activity
+    from studio.jobs import JobRecord
+
+    before = get_agent_activity(0, 500)["latest_id"]
+    job = JobRecord(kind="shell", title="[MCP] shell output test")
+    job.log("[stdout] dependency check complete", emit_console=False)
+    events = get_agent_activity(before, 500)["events"]
+    assert any(event["source"] == "job" and job.id in event["message"] for event in events)
+    assert any("dependency check complete" in event["message"] for event in events)
