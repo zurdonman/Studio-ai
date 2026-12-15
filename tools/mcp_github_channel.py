@@ -7,9 +7,10 @@ la celda de Colab, sondea un fichero de órdenes en el repositorio y ejecuta las
 herramientas MCP en proceso (sin pasar por la red ni por el túnel).
 
 Seguridad:
-  - Expone por una lista cerrada todas las herramientas MCP públicas de Studio,
-    incluida la preparación y liberación de modelos; no ofrece shell ni Python
-    arbitrario. Las acciones conservan las guardas y confirmaciones del servidor.
+  - Expone por una lista cerrada las 49 herramientas funcionales de Studio,
+    incluida la preparación y liberación de modelos; no ofrece `studio_run_shell`.
+    La shell completa se reserva al MCP directo autenticado, no a este buzón público.
+    Las acciones conservan las guardas y confirmaciones del servidor.
   - Solo lee el fichero de órdenes de la rama configurada y del repositorio
     configurado.
   - Escribe resultados en `state/channel/resultados.json`, sin credenciales.

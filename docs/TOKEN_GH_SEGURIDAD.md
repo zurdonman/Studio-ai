@@ -43,7 +43,8 @@ A partir de ese momento el canal se queda en «solo lectura» y no ejecuta nada 
 
 ## Límite que la app impone por su cuenta
 
-- Lista cerrada con paridad con las **49 herramientas MCP publicadas por Studio**: permite las operaciones de la app (incluidas preparar modelos y liberar/borrar del disco mediante la herramienta MCP exacta), pero **sin shell ni Python arbitrario**. Las guardas y límites del servidor MCP siguen aplicándose.
+- El canal GitHub público usa una lista cerrada de **49 herramientas de la app** y no admite shell/Python como órdenes: el contenido del buzón es público.
+- El MCP directo autenticado expone además `studio_run_shell`, una shell Bash de VM completa (RCE): puede acceder a archivos, procesos, red y entorno de Colab. No uses esta herramienta a través del buzón GitHub ni publiques comandos/salidas; el servidor redacta algunos secretos conocidos, pero eso no garantiza ocultarlos todos.
 - Argumentos con campos de credenciales rechazados, también dentro de objetos anidados.
 - Una orden por `id`, con registro local: nunca se repite, aunque falle la publicación.
 - Sin token **no se ejecuta nada** (evita trabajos cuya salida nadie podría leer).

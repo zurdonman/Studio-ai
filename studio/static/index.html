@@ -2091,8 +2091,9 @@
         <button class="link-btn" id="btn-close-mcp-modal">✕ Cerrar</button>
       </div>
       <p class="muted">
-        Conecta tu agente local (<strong>Claude Code</strong>, <strong>Codex CLI</strong>, <strong>Gemini CLI</strong>, <strong>OpenCode</strong> o <strong>Cursor</strong>) a esta sesión de Google Colab. El agente recibe automáticamente el manual estructurado, esquemas cerrados anti-invención y todo lo que ejecute se verá <strong>en vivo en tu celda de Colab y en esta pantalla</strong>.
+        Conecta tu agente local (<strong>Claude Code</strong>, <strong>Codex CLI</strong>, <strong>Gemini CLI</strong>, <strong>OpenCode</strong> o <strong>Cursor</strong>) a esta sesión de Google Colab. El agente recibe automáticamente el manual estructurado y los schemas MCP; sus trabajos aparecen en vivo en la celda de Colab y en esta pantalla.
       </p>
+      <p class="muted" role="alert"><strong>⚠️ Shell MCP habilitada:</strong> <code>studio_run_shell</code> ejecuta Bash arbitrario en la VM completa: puede leer, modificar o borrar archivos, acceder a procesos, red y variables de entorno. Solo úsala con clientes MCP autenticados de confianza; no la uses a través del buzón GitHub público.</p>
       <div class="form-stack">
         <!-- SELECTOR DE PRESET GUIADO PARA EL AGENTE MCP -->
         <div class="lora-rack-box" style="margin-top:0;">
