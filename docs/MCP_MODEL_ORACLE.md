@@ -172,7 +172,7 @@ FastWan es un archivo del repositorio `Kijai/WanVideo_comfy`, no su nombre de re
 
 Si el usuario pide aceleración, usa `require_fast=true` tanto al recomendar como en `studio_generate_video` (o activa la preferencia `use_fast_loras`). Para esta pareja pasa también `video_lora_id="lora-wan22-ti2v-5b-fastwan"` y `video_submode="i2v"`, una ruta de imagen real y `use_official_defaults=true`. `require_fast` admite modelos destilados sin LoRA, pero si el usuario exige un LoRA, no lo sustituyas por un destilado sin su autorización. No desactives la preferencia para saltarte el requisito. Si el LoRA falta, es incompatible o falla la carga, para e informa; no generes con la base sola.
 
-El cargador de `wan_ti2v` separa tensores directos `diff`/`diff_b` de las matrices LoRA, comprueba destinos y formas, los aplica con la escala y restaura los originales al retirar o cambiar el adaptador. Ante `WAN_LORA_INCOMPLETE`, `WAN_LORA_UNSUPPORTED_KEY`, `WAN_LORA_DELTA_*` o `WAN_LORA_RESTORE_FAILED`, detente y conserva los logs; no descartes tensores, no fuerces un reintento y no continúes con la base. La implementación tiene pruebas sintéticas con Diffusers/PEFT en CPU: **no es una prueba del archivo completo ni de inferencia en L4**.
+El cargador de `wan_ti2v` separa tensores directos `diff`/`diff_b` de las matrices LoRA, comprueba destinos y formas, los aplica con la escala y restaura los originales al retirar o cambiar el adaptador. Ante `WAN_LORA_INCOMPLETE`, `WAN_LORA_UNSUPPORTED_KEY`, `WAN_LORA_DELTA_*` o `WAN_LORA_RESTORE_FAILED`, conserva el checkpoint/logs e investiga loader, versiones y stack; repara el software si la evidencia lo justifica, sin descartar tensores ni alterar el peso original. Si el artefacto es realmente incompatible, registra el bloqueo y usa una alternativa compatible solo si mantiene el encargo. Las pruebas sintéticas CPU no certifican el archivo completo ni inferencia L4.
 
 Si se pidió aprobación previa, ejecutar un solo clip de prueba. Esperar el mismo job, pasar los logs al usuario y comprobar en el resultado `active_lora_id`, `steps`, duración y tiempos realmente disponibles; no inferir valores ausentes. Esperar aprobación antes de los clips restantes, voces y montaje. No hay garantía de mejor anatomía, movimiento o tiempo; no confundir valores recomendados de pasos con mediciones reales.
 
@@ -218,7 +218,7 @@ Studio inicia un vigilante de RAM/VRAM con el servidor (1 s por defecto), usa me
 
 La admisión suma **base + componentes + todos los LoRA residentes + reserva**, incluso adaptadores a escala cero. Un preset publica `selected_video_stack.memory_assessment`; `ok=true` es compilación, no validación GPU. Una fase con `do_not_execute=true` no se ejecuta ni se sustituye automáticamente. Al reutilizar una base, la admisión incremental no cuenta de nuevo sus pesos.
 
-Consultar `studio_get_state_and_manual.memory_guardian`, `GET /api/memory/status` y `job.memory_protection`. `MEMORY_BUDGET_EXCEEDED`/`MEMORY_BUDGET_UNKNOWN` paran la admisión; `MEMORY_SAFETY_STOP` para cooperativamente una operación sin margen. No repetir automáticamente el mismo job ni borrar archivos. Los eventos locales acotados se incluyen en el ZIP de diagnóstico. [Política completa y límites](MEMORY_MANAGEMENT.md): una asignación nativa individual puede adelantarse al muestreo; no es una garantía de cero OOM ni una prueba GPU.
+Consultar `studio_get_state_and_manual.memory_guardian`, `GET /api/memory/status` y `job.memory_protection`. `MEMORY_BUDGET_EXCEEDED`/`MEMORY_BUDGET_UNKNOWN` paran la admisión; `MEMORY_SAFETY_STOP` para cooperativamente una operación sin margen. No repetir el mismo job a ciegas: identifica si procede liberar un modelo inactivo o borrar un modelo de catálogo concreto para hacer espacio; nunca borres outputs/activos del usuario ni alteres pesos sin una razón comprobada. [Política completa y límites](MEMORY_MANAGEMENT.md): una asignación nativa individual puede adelantarse al muestreo; no es una garantía de cero OOM ni una prueba GPU.
 
 ### 8.3. Preferencias del usuario: una sola pregunta, nunca adivinada
 
@@ -240,7 +240,7 @@ Antes de reintentar, `studio_get_work_state` devuelve preferencias, último trab
 - `SPEED_LORA_MISSING`: repetir con `video_lora_id` rápido.
 - `ADAPTER_STACK_INCOMPLETE`: el stack ya se ha retirado limpiamente; repetir el mismo stack una vez.
 - `MODEL_LOAD_ERROR`, `RUNTIME_PATCHES_STALE`, `QWEN_VL_4BIT_STATE_LOST`: entorno/proceso, no la escena. Reiniciar el servidor conservando pesos; el aviso también aparece en la interfaz (`⚙ Compatibilidad`) y en `GET /api/runtime/status`.
-- `MODEL_RESOURCE_CONSTRAINT`, `MEMORY_BUDGET_EXCEEDED`: leer `memory_guardian`; no borrar pesos.
+- `MODEL_RESOURCE_CONSTRAINT`, `MEMORY_BUDGET_EXCEEDED`: leer `memory_guardian`, medir recursos y liberar modelos inactivos; borrar solo un modelo de catálogo identificado si falta disco, nunca outputs/activos ni pesos a ciegas.
 - `DURATION_EXCEEDS_SINGLE_CLIP`: no es un fallo del motor. Un clip real llega a ~10 s (161 fotogramas @ 16 fps); la respuesta trae `max_seconds_per_clip`, `recommended_clips` y `recommended_clip_duration_sec`, y el agente reparte la duración por tramos y monta con `studio_render_montage`.
 
 ### 8.5. Duración honesta y escenario real
@@ -255,7 +255,7 @@ El escenario también se respeta: el plan detecta el entorno pedido (`parque`, `
 
 `python3 tools/mcp_audit.py --url <túnel> --expect-commit <sha>` verifica, sin generar vídeo ni tocar pesos: handshake JSON-RPC, contrato de herramientas, commit real, preferencias, plan de 30 s (6 clips / 7 keyframes y entorno pedido), guardas `DURATION_EXCEEDS_SINGLE_CLIP` / `SPEED_LORA_MISSING`, contenido de `/mcp/guia` y que ninguna respuesta de herramienta reexponga el token. Devuelve un informe markdown y código de salida distinto de cero si algo falla.
 
-Máximo dos reintentos del mismo trabajo; al segundo, `studio_export_session_log(format="md")` y un informe breve. Un trabajo `running` con progreso no es un fallo: se espera el mismo `job_id`.
+Tras cada fallo, consulta el mismo `job_id` y los logs. Repite el ciclo diagnóstico → reparación nueva → verificación mientras cada intento pruebe una hipótesis distinta y siga dentro del alcance/recursos. No repitas el mismo job/call a ciegas; termina solo ante una incompatibilidad o permiso/espacio/GPU irrecuperable, riesgo de perder datos o cuando la reparación deje de ser viable. Al completar o bloquearse, exporta `studio_export_session_log(format="md")`. Un trabajo `running` con progreso no es un fallo: espera el mismo `job_id`.
 
 ## 9. API web equivalente y pruebas reproducibles
 

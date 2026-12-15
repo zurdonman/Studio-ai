@@ -1382,6 +1382,12 @@ def test_mcp_server_auth_manuals_guardrails_and_colab_logs(temp_studio_env, monk
     assert init_body["protocolVersion"] == "2025-03-26"
     assert "studio_get_state_and_manual" in init_body["instructions"]
     assert "wan21-vace-14b-fp8" in init_body["instructions"]
+    assert "AUTONOMÍA MCP CUANDO EL USUARIO LA AUTORIZA EXPLÍCITAMENTE" in init_body["instructions"]
+    assert "No vuelvas a pedir permiso por cada llamada" in init_body["instructions"]
+    assert "studio_run_shell" in init_body["instructions"]
+    assert "ejecución remota completa" in init_body["instructions"]
+    assert "BUCLE AUTÓNOMO DE DIAGNÓSTICO Y REPARACIÓN" in init_body["instructions"]
+    assert "No existe el límite automático anterior de dos reintentos" in init_body["instructions"]
 
     r_notif = client.post("/mcp", headers=hdrs, json={"jsonrpc": "2.0", "method": "notifications/initialized"})
     assert r_notif.status_code == 202
@@ -1419,6 +1425,9 @@ def test_mcp_server_auth_manuals_guardrails_and_colab_logs(temp_studio_env, monk
     r_tools = client.post("/mcp", headers=hdrs, json={"jsonrpc": "2.0", "id": 5, "method": "tools/list"})
     tools = {t["name"]: t for t in r_tools.json()["result"]["tools"]}
     assert len(tools) >= 13
+    shell_schema = tools["studio_run_shell"]["inputSchema"]
+    assert shell_schema["required"] == ["command"]
+    assert shell_schema["properties"]["timeout_seconds"]["maximum"] == 600
     vid_schema = tools["studio_generate_video"]["inputSchema"]["properties"]
     assert vid_schema["video_submode"]["enum"] == ["flf2v", "i2v", "t2v"]
     assert "wan21-vace-14b-fp8" in vid_schema["model_id"]["enum"]

@@ -551,11 +551,15 @@ def start_job() -> dict[str, Any]:
             running = job_manager.list_jobs(limit=20, include_logs=False)
             current = next((j for j in running if j.get("kind") == "comfy_workspace" and j.get("status") in ("queued", "running")), None)
             return {"ok": True, "status": _STATE, "job_id": current.get("id") if current else None}
-        _STATE_LOCAL = _STATE
-    job = job_manager.submit(kind="comfy_workspace", title="ComfyUI integrado · nodos oficiales", fn=start)
-    with _LOCK:
-        if _STATE_LOCAL in ("stopped", "error"):
-            _STATE = "installing"
+    # Keep the pending state in JobManager rather than pre-marking _STATE here:
+    # start() must own the installing -> starting -> running transitions. A dedup
+    # key makes concurrent calls idempotent while the executor has not entered start().
+    job = job_manager.submit(
+        kind="comfy_workspace",
+        title="ComfyUI integrado · nodos oficiales",
+        fn=start,
+        dedup_key="comfy_workspace_start",
+    )
     return {"ok": True, "status": job.status, "job_id": job.id}
 
 

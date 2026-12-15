@@ -601,7 +601,7 @@ def test_credits_are_labelled_as_an_estimate_and_autoshutdown_fires():
 
 
 def test_github_channel_only_runs_closed_verbs_and_never_forwards_credentials():
-    """El canal expone todas las herramientas MCP y rechaza shell/credenciales."""
+    """El canal limita órdenes a las herramientas app allowlisted y rechaza credenciales."""
     import importlib.util
     import re
     from pathlib import Path
@@ -640,11 +640,19 @@ def test_github_channel_only_runs_closed_verbs_and_never_forwards_credentials():
     mcp_source = (Path(__file__).resolve().parent.parent / "studio" / "mcp_server.py").read_text(encoding="utf-8")
     published_tools = set(re.findall(r'"name": "(studio_[a-z0-9_]+)"', mcp_source))
     published_tools.update(re.findall(r'tool\("(studio_[a-z0-9_]+)"', mcp_source))
-    assert set(ch.VERB_TO_TOOL.values()) == published_tools
+    assert set(ch.VERB_TO_TOOL.values()) == published_tools - {"studio_run_shell"}
     agent_guide = (Path(__file__).resolve().parent.parent / "docs" / "AGENT_GUIDE.md").read_text(encoding="utf-8")
     for tool_name in expected_tools:
         assert f"`{tool_name}`" in agent_guide
     assert "studio_comfy_download_model" in agent_guide
+    assert "studio_run_shell" in published_tools
+    assert set(ch.VERB_TO_TOOL.values()) == published_tools - {"studio_run_shell"}
+    assert "Autonomía MCP bajo autorización expresa" in agent_guide
+    assert "no la repitas por acción" in agent_guide
+    assert "RCE de VM completa, no sandbox" in agent_guide
+    assert "No envíes comandos por el canal GitHub público" in agent_guide
+    assert "Bucle de reparación autónoma" in agent_guide
+    assert "No hay el antiguo corte de dos reintentos" in agent_guide
     assert "build.commit" in agent_guide
     preset_result = ch._compact({"ok": True, "plan": {"steps": [{"tool": "studio_generate_video"}]}},
                                 "get_workflow_preset")

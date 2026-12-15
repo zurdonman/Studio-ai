@@ -202,6 +202,36 @@ def test_import_asset_only_accepts_files_inside_studio_asset_folders(monkeypatch
         comfy_workspace.import_asset("../secret.png")
 
 
+def test_start_job_from_stopped_and_uninstalled_state_queues_without_state_error(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from studio.jobs import job_manager
+
+    monkeypatch.setattr(comfy_workspace, "ROOT", tmp_path / "runtime")
+    monkeypatch.setattr(comfy_workspace, "_PROC", None)
+    monkeypatch.setattr(comfy_workspace, "_STATE", "stopped")
+    monkeypatch.setattr(comfy_workspace, "_ERROR", "")
+    assert comfy_workspace.get_status()["runtime_installed"] is False
+
+    submitted = []
+
+    def fake_submit(**kwargs):
+        submitted.append(kwargs)
+        return SimpleNamespace(id="queued-comfy-start", status="queued")
+
+    monkeypatch.setattr(job_manager, "submit", fake_submit)
+
+    result = comfy_workspace.start_job()
+
+    assert result == {"ok": True, "status": "queued", "job_id": "queued-comfy-start"}
+    assert len(submitted) == 1
+    assert submitted[0]["kind"] == "comfy_workspace"
+    assert submitted[0]["dedup_key"] == "comfy_workspace_start"
+    assert submitted[0]["fn"] is comfy_workspace.start
+    # Scheduling must not claim the runtime is installing before the worker starts.
+    assert comfy_workspace.get_status()["status"] == "stopped"
+
+
 def test_history_outputs_are_limited_to_comfy_output_root(monkeypatch, tmp_path):
     data_root = tmp_path / "data"
     output_root = data_root / "comfy-workspace" / "output"
