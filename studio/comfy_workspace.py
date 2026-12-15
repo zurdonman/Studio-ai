@@ -858,8 +858,8 @@ def delete_history(prompt_id: str) -> dict[str, Any]:
     return {"ok": True, "prompt_id": prompt_id, "deleted": True}
 
 
-def import_asset(rel_path: str, max_bytes: int = 512 * 1024 * 1024) -> dict[str, Any]:
-    """Copy a Studio image/audio/video asset into ComfyUI input without arbitrary paths."""
+def import_asset(rel_path: str, max_bytes: int = 500 * 1024 * 1024) -> dict[str, Any]:
+    """Copy any file from approved Studio asset folders into ComfyUI input."""
     raw = str(rel_path or "").replace("\\", "/").strip()
     if raw.startswith("/media/"):
         raw = raw[len("/media/"):]
@@ -875,18 +875,22 @@ def import_asset(rel_path: str, max_bytes: int = 512 * 1024 * 1024) -> dict[str,
     ext = candidate.suffix.lower()
     media_types = {
         ".png": "image", ".jpg": "image", ".jpeg": "image", ".webp": "image", ".bmp": "image",
-        ".mp4": "video", ".webm": "video", ".mov": "video", ".mkv": "video",
-        ".wav": "audio", ".mp3": "audio", ".flac": "audio", ".ogg": "audio", ".m4a": "audio",
+        ".gif": "image", ".tif": "image", ".tiff": "image",
+        ".mp4": "video", ".webm": "video", ".mov": "video", ".mkv": "video", ".avi": "video", ".m4v": "video",
+        ".wav": "audio", ".mp3": "audio", ".flac": "audio", ".ogg": "audio", ".m4a": "audio", ".aac": "audio",
     }
-    if ext not in media_types:
-        raise ValueError("COMFY_ASSET_TYPE_NOT_SUPPORTED")
     size = candidate.stat().st_size
     if size <= 0 or size > max_bytes:
-        raise ValueError(f"COMFY_ASSET_SIZE_INVALID:max {max_bytes} bytes")
+        raise ValueError(f"COMFY_ASSET_SIZE_INVALID: recibido {size} bytes; límite {max_bytes} bytes")
+    if not re.fullmatch(r"\.[a-z0-9][a-z0-9._+-]{0,30}", ext, re.I):
+        ext = ".bin"
     INPUT_DIR.mkdir(parents=True, exist_ok=True)
     dest = INPUT_DIR / f"studio_{uuid4().hex}{ext}"
     shutil.copyfile(candidate, dest)
-    return {"ok": True, "filename": dest.name, "media_type": media_types[ext],
+    if dest.stat().st_size != size:
+        dest.unlink(missing_ok=True)
+        raise ValueError("COMFY_ASSET_COPY_INCOMPLETE")
+    return {"ok": True, "filename": dest.name, "media_type": media_types.get(ext, "file"),
             "size_bytes": size, "comfy_input_path": dest.name}
 
 

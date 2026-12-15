@@ -277,19 +277,134 @@ class StudioColabBridge:
                 "Verifica que la celda de Colab siga en ejecución y la URL de cloudflared sea la actual."
             ) from ue
 
+    def _http_binary(self, method: str, path: str, data: bytes, timeout: float = 120.0) -> Any:
+        req = urllib.request.Request(
+            f"{self.base_url}{path}",
+            data=data,
+            headers=self._headers({"Content-Type": "application/octet-stream"}),
+            method=method,
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw = resp.read().decode("utf-8")
+                return json.loads(raw) if raw.strip() else {}
+        except urllib.error.HTTPError as he:
+            try:
+                body = he.read().decode("utf-8", errors="replace")
+            except Exception:
+                body = str(he.reason)
+            if self.token:
+                body = body.replace(self.token, "[REDACTED]")
+            raise BridgeTransportError(f"HTTP {he.code} desde Studio IA ({path}): {body[:2000]}", status_code=he.code) from he
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+            raise BridgeTransportError(
+                f"No se pudo completar el bloque de subida a Studio IA ({getattr(exc, 'reason', type(exc).__name__)})."
+            ) from exc
+
+    @staticmethod
+    def _sha256_file(path: Path) -> str:
+        import hashlib
+        digest = hashlib.sha256()
+        with path.open("rb") as stream:
+            for block in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(block)
+        return digest.hexdigest()
+
+    def _upload_local_file_chunked(self, path: Path, size: int) -> Dict[str, Any]:
+        import hashlib
+
+        max_upload = 500 * 1024 * 1024
+        chunk_size = 4 * 1024 * 1024
+        if size > max_upload:
+            raise ValueError(f"El archivo tiene {size} bytes; el límite remoto es {max_upload} bytes (500 MiB).")
+        expected_sha = self._sha256_file(path)
+        content_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        initialized = self._http_json("POST", "/api/uploads/init", {
+            "filename": path.name,
+            "total_size": size,
+            "chunk_size": chunk_size,
+            "expected_sha256": expected_sha,
+            "content_type": content_type,
+        }, timeout=120.0)
+        upload_id = str(initialized.get("upload_id") or "")
+        if not upload_id:
+            raise BridgeTransportError("Studio IA no devolvió upload_id para la subida por bloques.")
+        if initialized.get("complete"):
+            asset = initialized.get("asset") or {}
+            if asset.get("sha256") != expected_sha:
+                raise BridgeTransportError("La sesión ya completada no coincide con el SHA-256 local.")
+            return asset
+
+        total_chunks = int(initialized.get("total_chunks") or 0)
+        status = self._http_json("GET", f"/api/uploads/{upload_id}", timeout=60.0)
+        known = {int(item["index"]): item for item in status.get("received_chunks", [])}
+        with path.open("rb") as stream:
+            for index in range(total_chunks):
+                block = stream.read(chunk_size)
+                if not block:
+                    raise BridgeTransportError(f"El archivo local cambió o terminó antes del bloque {index}.")
+                local_chunk_sha = hashlib.sha256(block).hexdigest()
+                if index in known and known[index].get("sha256") == local_chunk_sha:
+                    continue
+                last_error: Optional[BridgeTransportError] = None
+                for attempt in range(4):
+                    try:
+                        self._http_binary("PUT", f"/api/uploads/{upload_id}/chunks/{index}", block)
+                        known[index] = {"index": index, "size_bytes": len(block), "sha256": local_chunk_sha}
+                        last_error = None
+                        break
+                    except BridgeTransportError as exc:
+                        last_error = exc
+                        try:
+                            status = self._http_json("GET", f"/api/uploads/{upload_id}", timeout=60.0)
+                            known = {int(item["index"]): item for item in status.get("received_chunks", [])}
+                            if index in known and known[index].get("sha256") == local_chunk_sha:
+                                last_error = None
+                                break
+                        except BridgeTransportError:
+                            pass
+                        if attempt < 3:
+                            time.sleep(min(2 ** attempt, 4))
+                if last_error is not None:
+                    raise BridgeTransportError(
+                        f"Falló el bloque {index + 1}/{total_chunks}; {len(block)} bytes locales siguen disponibles. "
+                        f"Reintenta con la misma operación para reanudar. Detalle: {last_error}",
+                        status_code=last_error.status_code,
+                    )
+
+        try:
+            finalized = self._http_json("POST", f"/api/uploads/{upload_id}/finalize", {}, timeout=120.0)
+        except BridgeTransportError:
+            status = self._http_json("GET", f"/api/uploads/{upload_id}", timeout=60.0)
+            if not status.get("complete"):
+                finalized = self._http_json("POST", f"/api/uploads/{upload_id}/finalize", {}, timeout=120.0)
+            else:
+                finalized = {"asset": status.get("asset")}
+        asset = finalized.get("asset") or {}
+        if asset.get("sha256") != expected_sha:
+            raise BridgeTransportError(
+                f"SHA-256 distinto al archivo local tras completar la subida: esperado {expected_sha}, recibido {asset.get('sha256')}.")
+        return asset
+
     def upload_local_file(self, local_path_str: str) -> Dict[str, Any]:
         p = Path(local_path_str).expanduser().resolve()
         if not p.exists() or not p.is_file():
             raise FileNotFoundError(f"No existe el archivo local en tu PC: {p}")
+        size = p.stat().st_size
+        max_upload = 500 * 1024 * 1024
+        if size > max_upload:
+            raise ValueError(f"El archivo tiene {size} bytes; el límite remoto es {max_upload} bytes (500 MiB).")
+        if size > 8 * 1024 * 1024:
+            return self._upload_local_file_chunked(p, size)
 
         boundary = f"----StudioIAMCPBoundary{uuid.uuid4().hex}"
         mime, _ = mimetypes.guess_type(p.name)
         mime = mime or "application/octet-stream"
         file_bytes = p.read_bytes()
-
+        safe_filename = p.name.replace("\r", "_").replace("\n", "_").replace('"', "_")
         head = (
             f"--{boundary}\r\n"
-            f'Content-Disposition: form-data; name="file"; filename="{p.name}"\r\n'
+            f'Content-Disposition: form-data; name="file"; filename="{safe_filename}"\r\n'
             f"Content-Type: {mime}\r\n\r\n"
         ).encode("utf-8")
         tail = f"\r\n--{boundary}--\r\n".encode("utf-8")
@@ -306,8 +421,12 @@ class StudioColabBridge:
             ),
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=120.0) as resp:
-            out = json.loads(resp.read().decode("utf-8"))
+        try:
+            with urllib.request.urlopen(req, timeout=120.0) as resp:
+                out = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as he:
+            body = he.read().decode("utf-8", errors="replace")[:2000]
+            raise BridgeTransportError(f"HTTP {he.code} subiendo archivo a Studio IA: {body}", status_code=he.code) from he
         return out["asset"]
 
     def download_to_local(

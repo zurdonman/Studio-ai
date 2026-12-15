@@ -41,7 +41,7 @@ La guía extensa está en `GET /mcp/guia`; la respuesta compacta de conexión es
 | Nombre | Uso |
 |---|---|
 | `studio_list_assets` | Lista activos y rutas relativas exactas que la app permite usar. |
-| `studio_upload_file_base64` | Sube un activo al espacio de Studio mediante el contrato de la herramienta. |
+| `studio_upload_file_base64` | Sube cualquier archivo a `uploads/` (500 MiB máx.) y devuelve ruta, tamaño y hashes; multimedia declarada se valida. El puente local usa bloques reanudables para archivos >8 MiB. |
 | `studio_generate_or_edit_image` | Genera/edita una imagen con una receta del catálogo. |
 | `studio_generate_video` | Genera vídeo con el motor/submodo compatible y parámetros admitidos. |
 | `studio_list_tts_voices` | Lista voces TTS disponibles. |
