@@ -1543,6 +1543,13 @@ def test_mcp_server_auth_manuals_guardrails_and_colab_logs(temp_studio_env, monk
     assert r_ui.json()["token_exposed"] is True
     assert "claude mcp add" in r_ui.json()["commands"]["claude_code_stdio"]
 
+    # El feed de actividad no se expone anónimamente: solo el panel local puede leerlo.
+    assert client.get("/api/agent/activity?after=0&limit=500").status_code == 403
+    activity = client.get("/api/agent/activity?after=0&limit=500", headers={"X-Studio-UI": "1", "Origin": "http://testserver"}).json()
+    assert activity["ok"] is True
+    assert any(e["source"] == "mcp" and e["event"] == "tool_start" for e in activity["events"])
+    assert any(e["source"] == "mcp" and e["event"] == "tool_result" for e in activity["events"])
+
 
 def test_studio_mcp_local_bridge_upload_poll_and_download(temp_studio_env, monkeypatch, tmp_path):
     import io

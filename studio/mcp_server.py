@@ -1838,10 +1838,13 @@ def _execute_mcp_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         )
         for k, v in args.items()
     }
+    compact_json = json.dumps(compact_args, ensure_ascii=False)[:650]
     colab_console_log(
-        f"[MCP → Studio IA] Agente ejecutó «{name}» · args={json.dumps(compact_args, ensure_ascii=False)[:650]}",
+        f"[MCP → Studio IA] Agente ejecutó «{name}» · args={compact_json}",
         icon="🤖",
     )
+    from studio.agent_activity import record_agent_activity
+    record_agent_activity("mcp", "tool_start", f"{name} · args={compact_json}")
 
     if name == "studio_run_shell":
         try:
@@ -3460,10 +3463,65 @@ def _execute_mcp_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
 # ==================== DESPACHADOR JSON-RPC 2.0 MCP ====================
 
 
+def _mcp_result_activity_summary(tool_name: str, tool_result: Dict[str, Any]) -> tuple[str, str]:
+    """Compact, secret-redacted status for the UI activity feed; never dump full payloads."""
+    is_error = bool(tool_result.get("isError"))
+    texts = [str(item.get("text") or "") for item in (tool_result.get("content") or []) if item.get("type") == "text"]
+    data: Dict[str, Any] = {}
+    for text in texts:
+        try:
+            parsed = json.loads(text)
+            if isinstance(parsed, dict):
+                data = parsed
+                break
+        except (ValueError, TypeError):
+            continue
+
+    selected_keys = (
+        "ok", "status", "job_id", "prompt_id", "model_id", "rel_path", "media_url", "filename",
+        "duration_seconds", "error_code", "error", "message", "exit_code", "timed_out", "count",
+    )
+    summary: Dict[str, Any] = {key: data[key] for key in selected_keys if key in data}
+    nested = data.get("result")
+    if isinstance(nested, dict):
+        for key in selected_keys:
+            if key in nested and key not in summary:
+                summary[key] = nested[key]
+    hardware = data.get("hardware")
+    if isinstance(hardware, dict):
+        gpu = hardware.get("gpu") or {}
+        ram = hardware.get("ram") or {}
+        disk = hardware.get("disk") or {}
+        if isinstance(gpu, dict):
+            summary["gpu"] = {
+                key: gpu[key] for key in ("has_gpu", "gpu_name", "vram_used_gb", "vram_total_gb") if key in gpu
+            }
+        if isinstance(ram, dict):
+            summary["ram"] = {key: ram[key] for key in ("used_gb", "total_gb", "percent") if key in ram}
+        if isinstance(disk, dict) and "free_gb" in disk:
+            summary["disk_free_gb"] = disk["free_gb"]
+    if not summary:
+        raw = next((text for text in texts if text), "")
+        summary = {"response": raw[:500]} if raw else {"response": "sin contenido de texto"}
+    try:
+        from studio.diagnostics import redact_secrets
+        rendered = redact_secrets(json.dumps(summary, ensure_ascii=False, default=str))[:1200]
+    except Exception:
+        rendered = json.dumps(summary, ensure_ascii=False, default=str)[:1200]
+    failed = is_error or data.get("ok") is False or str(data.get("status") or "").lower() in {"failed", "error"}
+    return rendered, "error" if failed else "success"
+
+
 def _dispatch_single_jsonrpc(msg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     req_id = msg.get("id")
     method = str(msg.get("method") or "")
     params = msg.get("params") or {}
+
+    # Keep protocol-level reads/notifications visible too; tool calls get richer
+    # start/result events from the dispatcher below.
+    if method not in {"initialize", "tools/call"}:
+        from studio.agent_activity import record_agent_activity
+        record_agent_activity("mcp", "protocol_request", method or "unknown")
 
     # Notificaciones sin `id` (ej. `notifications/initialized`)
     if req_id is None:
@@ -3483,6 +3541,8 @@ def _dispatch_single_jsonrpc(msg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             f"[MCP] Agente conectado desde terminal: «{c_name} {c_ver}» (protocolo {negotiated_proto}).",
             icon="🔌",
         )
+        from studio.agent_activity import record_agent_activity
+        record_agent_activity("mcp", "connected", f"{c_name} {c_ver} · protocolo {negotiated_proto}")
         return {
             "jsonrpc": "2.0",
             "id": req_id,
@@ -3516,18 +3576,18 @@ def _dispatch_single_jsonrpc(msg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         t_args = dict(params.get("arguments") or {})
         try:
             call_res = _execute_mcp_tool(t_name, t_args)
-            return {"jsonrpc": "2.0", "id": req_id, "result": call_res}
         except Exception as exc:
             colab_console_log(f"[MCP Error] Excepción en `{t_name}`: {exc}", icon="❌")
-            return {
-                "jsonrpc": "2.0",
-                "id": req_id,
-                "result": _guided_error(
-                    "INTERNAL_TOOL_ERROR",
-                    str(exc),
-                    "Revisa el estado con `studio_get_state_and_manual` antes de reintentar.",
-                ),
-            }
+            call_res = _guided_error(
+                "INTERNAL_TOOL_ERROR",
+                str(exc),
+                "Revisa el estado con `studio_get_state_and_manual` antes de reintentar.",
+            )
+        summary, level = _mcp_result_activity_summary(t_name, call_res)
+        from studio.agent_activity import record_agent_activity
+        record_agent_activity("mcp", "tool_result", f"{t_name} · {summary}", level=level)
+        colab_console_log(f"[MCP ← Studio IA] {t_name} · {summary}", icon="✅" if level == "success" else "⚠️")
+        return {"jsonrpc": "2.0", "id": req_id, "result": call_res}
 
     if method == "resources/list":
         resources = [

@@ -91,7 +91,7 @@ No llames una herramienta solo porque exista: respeta su schema y mantén criter
 
 ## Mapa del repositorio
 
-- `app.py`: aplicación FastAPI, endpoints web/API, inicialización y coordinación de los servicios.
+- `app.py`: aplicación FastAPI, endpoints web/API, inicialización y coordinación de los servicios; `GET /api/agent/activity?after=<cursor>` alimenta en vivo la pestaña «Agente / MCP / Shell». Los mismos eventos redactados se conservan en `studio_data/logs/studio_app.log`.
 - `launch_colab.py`: arranque en Colab, comprobación de dependencias, proceso servidor, proxy/túnel, salida y diagnóstico persistente.
 - `studio/mcp_server.py`: registro de schemas MCP, dispatch, instrucciones, conexión/guías y endpoints de Studio.
 - `studio_mcp.py`: cliente puente MCP `stdio`/CLI; polling de trabajos y transferencia de activos entre harness local y Colab.

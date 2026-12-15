@@ -202,6 +202,18 @@ def api_logs_tail(lines: int = 400) -> Dict[str, Any]:
     return {"ok": True, "path": str(app_log.log_path()), "lines": app_log.tail(lines)}
 
 
+@app.get("/api/agent/activity")
+def api_agent_activity(request: Request, after: int = 0, limit: int = 300) -> Dict[str, Any]:
+    """Cursor-based live feed of MCP actions, shell output and their results for the UI."""
+    from fastapi import HTTPException
+    from studio.agent_activity import get_agent_activity
+    from studio.mcp_server import _caller_is_trusted
+
+    if not _caller_is_trusted(request):
+        raise HTTPException(status_code=403, detail="La actividad del agente solo está disponible para la UI local autenticada.")
+    return get_agent_activity(after_id=after, limit=limit)
+
+
 @app.get("/api/logs/download")
 def api_logs_download():
     """Descarga el archivo de registro completo para adjuntarlo en un reporte."""
