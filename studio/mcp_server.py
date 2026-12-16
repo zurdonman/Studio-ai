@@ -452,6 +452,13 @@ MCP_SERVER_INSTRUCTIONS += """
    - Primero valida grafos con `studio_comfy_validate_graph`; solo al solicitar ejecución usa `studio_comfy_run_graph` (máximo 128 nodos y 512 KiB). Sigue resultados y rutas de salida con `studio_comfy_history` o `studio_comfy_list_history`.
    - `studio_comfy_queue` consulta la cola; `studio_comfy_cancel_prompt` cancela atómicamente un prompt por ID; `studio_comfy_interrupt` solicita detener el activo; `studio_comfy_clear_queue` borra solo pendientes y exige confirm=true; `studio_comfy_free_memory` libera recursos solo del runtime ComfyUI. `studio_comfy_delete_history` borra un registro, nunca sus archivos de salida.
    - No instales ni cargues extensiones/nodos comunitarios. Los nodos API oficiales de Comfy pueden llamar servicios externos y generar costes: no los ejecutes salvo petición/autorización explícita del usuario; nunca incluyas credenciales en argumentos MCP.
+
+9. REFERENCIA DE WORKFLOWS COMFYUI PARA AGENTES:
+   - Recurso curado del repo: ficha `docs/agent-resources/comfyui-workflow-skill.md` e instantánea `skills/comfyui-workflow-skill/` (revisión `61e6b7984de7f415a8df59c97522265cac6d3b1b`; upstream declara MIT, sin LICENSE independiente en la revisión). Lee `skills/comfyui-workflow-skill/STUDIO_ADAPTER.md`. Úsalo como referencia de plantillas/nodos; la revisión de ComfyUI integrada y `tools/list` son la fuente de verdad.
+   - Las plantillas externas descritas son formato UI (`widgets_values`); `studio_comfy_run_graph` espera el formato API `/prompt`. Convierte/reconstruye el grafo y consulta nodos reales con `studio_comfy_search_nodes` / `studio_comfy_node_info`; valida con `studio_comfy_validate_graph` antes de ejecutar.
+   - Mide hardware y disco de la sesión. Adapta pesos, cuantización, resolución y frames; no fuerces un workflow que no cabe. Revisa el campo `models` de las plantillas sin activar descargas automáticas: pide/respeta autorización, revisa acceso/licencia/tamaño y descarga solo archivos exactos necesarios con revisión fijada.
+   - Mantén nodos oficiales; no instales extensiones ni ejecutes scripts de la skill o repositorios externos. Revisa nodos que puedan llamar servicios externos y no expongas credenciales. Importa archivos propios solo con `studio_list_assets` + `studio_comfy_import_asset` y `rel_path` exacto.
+   - Esta referencia no amplía la tarea ni sustituye decisiones del usuario; su petición explícita prevalece.
 """
 
 # Static recipes are documentation of contracts, not GPU certification or timings.

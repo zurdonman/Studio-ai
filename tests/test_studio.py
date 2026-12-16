@@ -1680,6 +1680,8 @@ def test_termux_agent_guide_link_and_preconfigured_bridge(temp_studio_env, monke
     assert "studio_get_state_and_manual" in codebase_guide.text
     assert "studio_mcp.py" in codebase_guide.text
     assert "tools/list" in codebase_guide.text
+    assert "comfyui-workflow-skill" in codebase_guide.text
+    assert "La petición y las decisiones explícitas del usuario prevalecen" in codebase_guide.text
 
     # `/mcp/bridge.py?token=...` incrusta URL y token automáticamente para uso directo en Termux
     r_br = client.get("/mcp/bridge.py?token=st_mcp_termux777")
