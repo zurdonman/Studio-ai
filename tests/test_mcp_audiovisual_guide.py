@@ -20,6 +20,15 @@ def test_audiovisual_guide_available_through_tool_and_resource(temp_studio_env, 
     for text in ("ltx-2.3-distilled-av", "ltx-2.5-distilled-av", "minimax-h3-local-candidate", "NO implementa", "audio_rel"):
         assert text in payload["markdown"]
     assert "studio_get_model_guide(guide='av')" in mcp.MCP_SERVER_INSTRUCTIONS
+    assert "comfyui-workflow-skill" in mcp.MCP_SERVER_INSTRUCTIONS
+    assert "studio_comfy_validate_graph" in mcp.MCP_SERVER_INSTRUCTIONS
+    from pathlib import Path
+    adapter = Path(__file__).resolve().parents[1] / "skills/comfyui-workflow-skill/STUDIO_ADAPTER.md"
+    assert adapter.is_file()
+    adapter_text = adapter.read_text(encoding="utf-8")
+    assert "nunca lo uses para disparar una descarga automática" in adapter_text
+    assert "No instales nodos comunitarios" in adapter_text
+    assert "RAM, VRAM y disco" in adapter_text
 
     headers = {"X-Studio-MCP-Key": client.get("/api/mcp/info").json()["token"]}
     request = {"jsonrpc": "2.0", "id": 1, "method": "resources/read", "params": {"uri": payload["uri"]}}

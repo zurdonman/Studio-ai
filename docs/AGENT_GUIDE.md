@@ -144,3 +144,12 @@ No llames una herramienta solo porque exista: respeta su schema y mantén criter
 - Sigue `prompt_id` en queue/history; usa `studio_comfy_cancel_prompt` o `studio_comfy_interrupt` solo si el usuario lo pidió o autorizó.
 - Para usar un archivo de Studio, revisa `studio_list_assets` y llama `studio_comfy_import_asset` con el `rel_path` exacto.
 - Para pesos HF, pide permiso si hace falta, comprueba acceso/licencia y disco, especifica `repo_id`, rutas de archivo exactas, `model_type`, nombre y SHA/revisión. Luego valida que el modelo aparezca en ComfyUI. Descargar no certifica compatibilidad.
+
+## Recurso curado de workflows ComfyUI para agentes
+
+Como referencia adicional de plantillas y schemas, consulta la [ficha del recurso](agent-resources/comfyui-workflow-skill.md) y la instantánea vendorizada [`skills/comfyui-workflow-skill/`](../skills/comfyui-workflow-skill/README.md), procedente de [LingyiChen-AI/comfyui-workflow-skill](https://github.com/LingyiChen-AI/comfyui-workflow-skill). Lee siempre su [`STUDIO_ADAPTER.md`](../skills/comfyui-workflow-skill/STUDIO_ADAPTER.md). Es material de referencia, no se copia como workflow ejecutable ni sustituye los schemas de la revisión de ComfyUI integrada en Studio.
+
+- Sus plantillas usan formato de interfaz; Studio espera grafos API para `/prompt`: convierte o reconstruye el grafo y compruébalo con `studio_comfy_validate_graph`.
+- Consulta hardware, `studio_comfy_search_nodes` y `studio_comfy_node_info`; adapta modelos, resolución y frames a RAM/VRAM/disco medidos. No fuerces un flujo que no cabe.
+- Revisa cualquier campo `models`: no actives descargas automáticas. Descarga solo archivos exactos necesarios, tras verificar tamaño, acceso/licencia, revisión y autorización.
+- Mantén nodos oficiales, credenciales fuera de argumentos y código externo sin ejecutar. La petición y las decisiones explícitas del usuario prevalecen sobre esta referencia.
