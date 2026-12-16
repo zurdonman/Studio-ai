@@ -1,0 +1,141 @@
+{
+  "repository": "arjun988/blender-skills",
+  "commit": "7b6c2b12b00c9774d4e504f785db32ce9761f250",
+  "files": [
+    {
+      "file": "blender-skills/animation/SKILL.md",
+      "source": "https://github.com/arjun988/blender-skills/blob/7b6c2b12b00c9774d4e504f785db32ce9761f250/.claude/skills/animation/SKILL.md",
+      "sha256": "a7c5fcef13d4f68c017a3f5052194cea3b359e38fb0807eb308f8075b1f398d6"
+    },
+    {
+      "file": "blender-skills/animation/references/combat-animation.md",
+      "source": "https://github.com/arjun988/blender-skills/blob/7b6c2b12b00c9774d4e504f785db32ce9761f250/.claude/skills/animation/references/combat-animation.md",
+      "sha256": "9db8019516af22e7b5ec8a2cb7fcc4f4631029bcfeb01a4cb7be8dbb74b36c3f"
+    },
+    {
+      "file": "blender-skills/animation/references/walk-cycle.md",
+      "source": "https://github.com/arjun988/blender-skills/blob/7b6c2b12b00c9774d4e504f785db32ce9761f250/.claude/skills/animation/references/walk-cycle.md",
+      "sha256": "5ac01bfacc8d3daa864362a70b3751cfd32a17710708f6f2c93bd1afee77dd6a"
+    },
+    {
+      "file": "blender-skills/asset-optimization/SKILL.md",
+      "source": "https://github.com/arjun988/blender-skills/blob/7b6c2b12b00c9774d4e504f785db32ce9761f250/.claude/skills/asset-optimization/SKILL.md",
+      "sha256": "37a0f4a04b9015ca892a4c87529737e900e77e58f3022b886e932ab5cb28533c"
+    },
+    {
+      "file": "blender-skills/asset-optimization/references/lod-strategies.md",
+      "source": "https://github.com/arjun988/blender-skills/blob/7b6c2b12b00c9774d4e504f785db32ce9761f250/.claude/skills/asset-optimization/references/lod-strategies.md",
+      "sha256": "3aeb430c3f00a7be39318d2959a9bc0fcbfa53e113fc3034ac0d1496c9830cc7"
+    },
+    {
+      "file": "blender-skills/camera-cinematography/SKILL.md",
+      "source": "https://github.com/arjun988/blender-skills/blob/7b6c2b12b00c9774d4e504f785db32ce9761f250/.claude/skills/camera-cinematography/SKILL.md",
+      "sha256": "0838fe51a882af69b47d598b09ef3c921852e498a394d35b793d607826e43ece"
+    },
+    {
+      "file": "blender-skills/camera-cinematography/references/camera-move-library.md",
+      "source": "https://github.com/arjun988/blender-skills/blob/7b6c2b12b00c9774d4e504f785db32ce9761f250/.claude/skills/camera-cinematography/references/camera-move-library.md",
+      "sha256": "928db1846e42139845360bc5e6c5f8ec0165445ba15c7a262b01a2e175fcaf5b"
+    },
+    {
+      "file": "blender-skills/camera-cinematography/references/dof-guide.md",
+      "source": "https://github.com/arjun988/blender-skills/blob/7b6c2b12b00c9774d4e504f785db32ce9761f250/.claude/skills/camera-cinematography/references/dof-guide.md",
+      "sha256": "4824aa3465476b94ea76070e33c4c0ae7d78065f71b4da88517e6fba38995b29"
+    },
+    {
+      "file": "blender-skills/camera-cinematography/references/lens-and-composition.md",
+      "source": "https://github.com/arjun988/blender-skills/blob/7b6c2b12b00c9774d4e504f785db32ce9761f250/.claude/skills/camera-cinematography/references/lens-and-composition.md",
+      "sha256": "5d706c214dba9fa7f630f5e0634bb9b93ea76a7c77995d2d95d8633006a78375"
+    },
+    {
+      "file": "blender-skills/export-pipeline/SKILL.md",
+      "source": "https://github.com/arjun988/blender-skills/blob/7b6c2b12b00c9774d4e504f785db32ce9761f250/.claude/skills/export-pipeline/SKILL.md",
+      "sha256": "5e754b14b0cad83a6a9fa939c64082be3b2358c74f4cdad637c8bd179d3314e1"
+    },
+    {
+      "file": "blender-skills/export-pipeline/references/engine-import.md",
+      "source": "https://github.com/arjun988/blender-skills/blob/7b6c2b12b00c9774d4e504f785db32ce9761f250/.claude/skills/export-pipeline/references/engine-import.md",
+      "sha256": "a3df6b555aa8d55c2ae851537622804234f1613cab54003dfe93f307192cd153"
+    },
+    {
+      "file": "blender-skills/qa-review/SKILL.md",
+      "source": "https://github.com/arjun988/blender-skills/blob/7b6c2b12b00c9774d4e504f785db32ce9761f250/.claude/skills/qa-review/SKILL.md",
+      "sha256": "14bd366e4c7831973d67e74580ebfeafb1749ce1530ef64ba900d097ac38fce0"
+    },
+    {
+      "file": "blender-skills/qa-review/references/qa-verdict-template.md",
+      "source": "https://github.com/arjun988/blender-skills/blob/7b6c2b12b00c9774d4e504f785db32ce9761f250/.claude/skills/qa-review/references/qa-verdict-template.md",
+      "sha256": "25ed0cd39ebb15385287b41f3f2ababe871b52e80887846013b6d7db5dc6e15f"
+    },
+    {
+      "file": "blender-skills/qa-review/references/screenshot-angles.md",
+      "source": "https://github.com/arjun988/blender-skills/blob/7b6c2b12b00c9774d4e504f785db32ce9761f250/.claude/skills/qa-review/references/screenshot-angles.md",
+      "sha256": "5134187e427027fc6fd4187df6be9168e8db361801b08683899ac6c89dfa4091"
+    },
+    {
+      "file": "blender-skills/references/asset-pipeline.md",
+      "source": "https://github.com/arjun988/blender-skills/blob/7b6c2b12b00c9774d4e504f785db32ce9761f250/.claude/skills/references/asset-pipeline.md",
+      "sha256": "f395dd0ca860c8021743b96fdb5d04af97d578cdfba3e7b2630cd5a56cfa8d05"
+    },
+    {
+      "file": "blender-skills/references/mcp-integration.md",
+      "source": "https://github.com/arjun988/blender-skills/blob/7b6c2b12b00c9774d4e504f785db32ce9761f250/.claude/skills/references/mcp-integration.md",
+      "sha256": "7a57483e961f901d0c0e611163615649b26383a55415c88286f962aa8fd9e29f"
+    },
+    {
+      "file": "blender-skills/references/mcp-tools.md",
+      "source": "https://github.com/arjun988/blender-skills/blob/7b6c2b12b00c9774d4e504f785db32ce9761f250/.claude/skills/references/mcp-tools.md",
+      "sha256": "88edc2aef19f075d5566cd13bb74c32968a149bc6462ebffabfe7ed43df5ddfb"
+    },
+    {
+      "file": "blender-skills/references/naming-conventions.md",
+      "source": "https://github.com/arjun988/blender-skills/blob/7b6c2b12b00c9774d4e504f785db32ce9761f250/.claude/skills/references/naming-conventions.md",
+      "sha256": "3573b3dfecf813c18821922c62e815d9969a0c68349813769a7c3f526aafb3e5"
+    },
+    {
+      "file": "blender-skills/references/polycount-budgets.md",
+      "source": "https://github.com/arjun988/blender-skills/blob/7b6c2b12b00c9774d4e504f785db32ce9761f250/.claude/skills/references/polycount-budgets.md",
+      "sha256": "7745680c18fdc83ef06698b590c6af442a604766186a49a14861fa8d487a0a75"
+    },
+    {
+      "file": "blender-skills/references/reference-analysis-template.md",
+      "source": "https://github.com/arjun988/blender-skills/blob/7b6c2b12b00c9774d4e504f785db32ce9761f250/.claude/skills/references/reference-analysis-template.md",
+      "sha256": "757ea985ff38840b2c734d44b4c6cdaed38840271a794b393c2a5e8e950f253c"
+    },
+    {
+      "file": "blender-skills/references/reference-image-match.md",
+      "source": "https://github.com/arjun988/blender-skills/blob/7b6c2b12b00c9774d4e504f785db32ce9761f250/.claude/skills/references/reference-image-match.md",
+      "sha256": "3d43bbb8d05c0219a965b033012995efa62d3f6b85fb25dbffe6bdd44f48aa14"
+    },
+    {
+      "file": "blender-skills/references/validation-checklist.md",
+      "source": "https://github.com/arjun988/blender-skills/blob/7b6c2b12b00c9774d4e504f785db32ce9761f250/.claude/skills/references/validation-checklist.md",
+      "sha256": "f865c62f1ac66881d67734bd72849d26f81fbeced5bc0bfd1e7b9506a8baf148"
+    },
+    {
+      "file": "blender-skills/references/visual-match-checklist.md",
+      "source": "https://github.com/arjun988/blender-skills/blob/7b6c2b12b00c9774d4e504f785db32ce9761f250/.claude/skills/references/visual-match-checklist.md",
+      "sha256": "6b8e4431a718a314ae80cdb87cdec4b237f6a15b5d5debcbf088b8c685a31b79"
+    },
+    {
+      "file": "blender-skills/rigging/SKILL.md",
+      "source": "https://github.com/arjun988/blender-skills/blob/7b6c2b12b00c9774d4e504f785db32ce9761f250/.claude/skills/rigging/SKILL.md",
+      "sha256": "a5469b3a46f46e659b17e0afd0fb0b1c41751e60246205af785d1dc316a32f9a"
+    },
+    {
+      "file": "blender-skills/rigging/references/humanoid-rig.md",
+      "source": "https://github.com/arjun988/blender-skills/blob/7b6c2b12b00c9774d4e504f785db32ce9761f250/.claude/skills/rigging/references/humanoid-rig.md",
+      "sha256": "975f962367b681d879273671fbc26c111bbfd370eb2751bee3f6ea6a045659b8"
+    },
+    {
+      "file": "blender-skills/rigging/references/mechanical-rig.md",
+      "source": "https://github.com/arjun988/blender-skills/blob/7b6c2b12b00c9774d4e504f785db32ce9761f250/.claude/skills/rigging/references/mechanical-rig.md",
+      "sha256": "d6f9cbb73e44f0e54ec1d31ededf58b48c9a016ffc7051b6a543f083ef42410c"
+    },
+    {
+      "file": "blender-skills/LICENSE",
+      "source": "https://github.com/arjun988/blender-skills/blob/7b6c2b12b00c9774d4e504f785db32ce9761f250/LICENSE",
+      "sha256": "693a17a74eacc8ad849d248356fba7fab357b0bef5c94f783029033ab2d950d7"
+    }
+  ]
+}
