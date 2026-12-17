@@ -1,0 +1,128 @@
+[
+  {
+    "id": 1,
+    "start": 0,
+    "end": 4,
+    "camera": "hall",
+    "action": "entry"
+  },
+  {
+    "id": 2,
+    "start": 4,
+    "end": 8,
+    "camera": "hall",
+    "action": "advance"
+  },
+  {
+    "id": 3,
+    "start": 8,
+    "end": 12,
+    "camera": "phone",
+    "action": "ring"
+  },
+  {
+    "id": 4,
+    "start": 12,
+    "end": 16,
+    "camera": "hall",
+    "action": "listen"
+  },
+  {
+    "id": 5,
+    "start": 16,
+    "end": 20,
+    "camera": "hall",
+    "action": "reveal"
+  },
+  {
+    "id": 6,
+    "start": 20,
+    "end": 24,
+    "camera": "door",
+    "action": "close"
+  },
+  {
+    "id": 7,
+    "start": 24,
+    "end": 28,
+    "camera": "latch",
+    "action": "lock"
+  },
+  {
+    "id": 8,
+    "start": 28,
+    "end": 32,
+    "camera": "table",
+    "action": "push"
+  },
+  {
+    "id": 9,
+    "start": 32,
+    "end": 36,
+    "camera": "door",
+    "action": "knocks"
+  },
+  {
+    "id": 10,
+    "start": 36,
+    "end": 40,
+    "camera": "door",
+    "action": "silence"
+  },
+  {
+    "id": 11,
+    "start": 40,
+    "end": 44,
+    "camera": "glass",
+    "action": "reflection"
+  },
+  {
+    "id": 12,
+    "start": 44,
+    "end": 48,
+    "camera": "glass",
+    "action": "turn"
+  },
+  {
+    "id": 13,
+    "start": 48,
+    "end": 52,
+    "camera": "hall",
+    "action": "escape"
+  },
+  {
+    "id": 14,
+    "start": 52,
+    "end": 56,
+    "camera": "hall",
+    "action": "run"
+  },
+  {
+    "id": 15,
+    "start": 56,
+    "end": 60,
+    "camera": "exit",
+    "action": "arrival"
+  },
+  {
+    "id": 16,
+    "start": 60,
+    "end": 64,
+    "camera": "exit",
+    "action": "locked"
+  },
+  {
+    "id": 17,
+    "start": 64,
+    "end": 68,
+    "camera": "reverse",
+    "action": "voice"
+  },
+  {
+    "id": 18,
+    "start": 68,
+    "end": 72,
+    "camera": "final",
+    "action": "attack"
+  }
+]

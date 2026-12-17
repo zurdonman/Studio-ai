@@ -1,0 +1,6 @@
+'use strict';
+const fs=require('fs'),vm=require('vm'),path=require('path');
+const source=fs.readFileSync(path.join(__dirname,'continuation.js'),'utf8');
+const context={Math};vm.createContext(context);vm.runInContext(`const clamp=q=>Math.max(0,Math.min(1,q)),lerp=(a,b,q)=>a+(b-a)*q,smooth=q=>(q=clamp(q))*q*(3-2*q);`+source,context);
+const samples=[];for(let t=0;t<118;t+=.125){let r=vm.runInContext(`cultRoute(${t})`,context),C=vm.runInContext(`cultCamera(${t})`,context);if(![r.x,r.y,r.z,...C.eye,...C.target].every(Number.isFinite))throw Error('Nonfinite route');if(t>=45&&r.y<7.99)throw Error('Below upper room floor');if(t>=91&&Math.abs(r.z-47)>.001)throw Error('Window ending moves');if(t>=55&&t<=70){let q=Math.max(0,Math.min(1,(t-55)/15));q=q*q*(3-2*q);let cx=-7.45+.65*q,cz=37.4-1.45*q;if(Math.abs(cx-r.x)>.001||Math.abs(r.z-cz-.82)>.001)throw Error('Push root not tracking cabinet');}if(Number.isInteger(t))samples.push({t,...r});}
+const result={route_samples:944,duration:267,extension:118,checks:['finite camera and route','upper-floor elevation','cabinet tracked during push','stationary final window'],limitations:['Not a mesh collision or hand IK proof','Not full audiovisual playback'],samples};fs.writeFileSync('video/out/rec-culto-ventana/route-qa.json',JSON.stringify(result,null,2));console.log('Route and cabinet tracking checks OK');
