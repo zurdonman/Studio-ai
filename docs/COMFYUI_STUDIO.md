@@ -23,3 +23,7 @@ Studio puede iniciar un ComfyUI oficial fijado a una revisión concreta, con el 
 4. Desde MCP: `studio_comfy_status`, `studio_comfy_start`, `studio_comfy_search_nodes` (paginado), `studio_comfy_node_info`, `studio_comfy_import_asset`, `studio_comfy_download_model`, `studio_comfy_validate_graph`, `studio_comfy_run_graph`, `studio_comfy_queue`, `studio_comfy_cancel_prompt`, `studio_comfy_interrupt`, `studio_comfy_free_memory`, `studio_comfy_clear_queue`, `studio_comfy_history`, `studio_comfy_list_history` y `studio_comfy_delete_history`.
 
 La validación del grafo por parte de Studio es previa, no garantiza que el grafo sea semánticamente correcto ni que la GPU tenga memoria suficiente. ComfyUI valida de nuevo al encolarlo; consulta historial y error antes de reintentar.
+
+## Referencia comunitaria para agentes (no instalada)
+
+El repo conserva una copia curada y fijada de [`comfyui-workflow-skill`](../skills/comfyui-workflow-skill/README.md), un recurso externo de plantillas y referencias de nodos. Está disponible para consulta, **no** instalado en ComfyUI. Lee primero su [adaptación a Studio](../skills/comfyui-workflow-skill/STUDIO_ADAPTER.md): las plantillas UI no son grafos API `/prompt`, los schemas en vivo mandan, no se instalan nodos comunitarios ni se ejecuta código externo, y no se activan descargas automáticas desde los campos `models`. Mide RAM/VRAM/disco y revisa autorización, acceso/licencia y tamaño antes de descargar archivos exactos. Se ofrece además una [guía breve para agentes](agent-resources/comfyui-workflow-skill.md).
