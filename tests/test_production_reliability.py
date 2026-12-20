@@ -421,8 +421,9 @@ def test_public_mcp_info_never_hands_the_token_to_a_stranger():
         assert token not in json.dumps(stranger)
         assert "/mcp?token=" not in json.dumps(stranger)
         assert all("token" not in str(v) for v in stranger["commands"].values())
-        # 2) UI del mismo host: Origin coincide y manda X-Studio-UI
-        trusted = client.get(
+        # 2) Cabeceras falsificadas de UI (Origin + X-Studio-UI por el túnel):
+        # ya NO prueban identidad; un extraño con curl las pone igual.
+        forged = client.get(
             "/api/mcp/info",
             headers={
                 "x-forwarded-host": "abc.trycloudflare.com",
@@ -431,7 +432,8 @@ def test_public_mcp_info_never_hands_the_token_to_a_stranger():
                 "x-studio-ui": "1",
             },
         ).json()
-        assert trusted["token_exposed"] is True and trusted["token"] == token
+        assert forged["token"] == "" and forged["token_exposed"] is False
+        assert token not in json.dumps(forged)
         # 3) mismo Origin pero sin la cabecera de la UI: no es la interfaz
         forced = client.get(
             "/api/mcp/info",
@@ -929,10 +931,12 @@ def test_github_channel_ui_lives_inside_the_app_closure():
     assert 'app.js?v=' in html
 
 
-def test_channel_actions_are_trusted_behind_a_tunnel_proxy():
-    """Detrás del túnel, Host=127.0.0.1 pero Origin=https://<túnel>: debe aceptarse.
+def test_channel_actions_are_not_trusted_by_forged_ui_headers():
+    """Origin + X-Studio-UI falsificables por curl ya no dan confianza.
 
-    Sin esto, el panel recibe 403 en /probe y /start y el botón parece no hacer nada.
+    El túnel termina en loopback, así que esas cabeceras las puede poner
+    cualquier extraño que conozca la URL. La UI legítima se autentica con la
+    cookie de sesión de acceso (ver tests/test_access_auth.py).
     """
     from starlette.requests import Request
 
@@ -944,16 +948,26 @@ def test_channel_actions_are_trusted_behind_a_tunnel_proxy():
                         "query_string": b"", "scheme": "http", "server": ("127.0.0.1", 7860)})
 
     tunnel = "https://cambridge-comics-constraint-gather.trycloudflare.com"
-    # Caso real: el proxy no reenvía el host, pero el navegador manda Origin + X-Studio-UI.
-    assert srv._caller_is_trusted(make({"host": "127.0.0.1:7860", "origin": tunnel,
-                                        "x-studio-ui": "1"})) is True
-    # Sin la cabecera del panel, cualquiera podría: se sigue rechazando.
-    assert srv._caller_is_trusted(make({"host": "127.0.0.1:7860", "origin": tunnel})) is False
-    # Y con x-forwarded-host también.
-    assert srv._caller_is_trusted(make({"host": "127.0.0.1:7860", "x-forwarded-host":
-                                        "cambridge-comics-constraint-gather.trycloudflare.com",
-                                        "x-forwarded-proto": "https", "origin": tunnel,
-                                        "x-studio-ui": "1"})) is True
+    import os
+    previous = os.environ.get("STUDIO_MCP_TOKEN")
+    os.environ["STUDIO_MCP_TOKEN"] = "st_mcp_test_trusted"
+    try:
+        # Origin + X-Studio-UI por loopback (el túnel): falsificable, no basta.
+        assert srv._caller_is_trusted(make({"host": "127.0.0.1:7860", "origin": tunnel,
+                                            "x-studio-ui": "1"})) is False
+        assert srv._caller_is_trusted(make({"host": "127.0.0.1:7860", "origin": tunnel})) is False
+        assert srv._caller_is_trusted(make({"host": "127.0.0.1:7860", "x-forwarded-host":
+                                            "cambridge-comics-constraint-gather.trycloudflare.com",
+                                            "x-forwarded-proto": "https", "origin": tunnel,
+                                            "x-studio-ui": "1"})) is False
+        # Quien ya presenta el token MCP correcto sí es de confianza.
+        assert srv._caller_is_trusted(make({"host": "127.0.0.1:7860",
+                                            "authorization": "Bearer st_mcp_test_trusted"})) is True
+    finally:
+        if previous is None:
+            os.environ.pop("STUDIO_MCP_TOKEN", None)
+        else:
+            os.environ["STUDIO_MCP_TOKEN"] = previous
 
 
 def test_channel_result_keeps_the_diagnostics_that_matter():

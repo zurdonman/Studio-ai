@@ -22,7 +22,7 @@ from typing import Any, Dict, List, Optional, Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, PlainTextResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -205,6 +205,133 @@ async def _log_every_request(request: Request, call_next):
                           status=response.status_code, duration_ms=duration_ms,
                           is_slow=duration_ms > 5000)
     return response
+
+
+# ==================== AUTENTICACIÓN DE ACCESO A LA INTERFAZ ====================
+# La URL del túnel no es un secreto: quien la conoce no debe ver la interfaz
+# ni poder copiar la configuración MCP. Si el lanzador fijó
+# STUDIO_ACCESS_TOKEN (se imprime solo en la terminal que lanza Studio),
+# todo exige sesión válida o ese token, excepto la pantalla de acceso y las
+# rutas MCP, que ya exigen su propio token (STUDIO_MCP_TOKEN).
+
+_LOGIN_HTML = """<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio IA — Acceso</title>
+<style>body{font-family:system-ui,sans-serif;background:#111;color:#eee;display:flex;
+min-height:100vh;align-items:center;justify-content:center;margin:0}
+main{max-width:22rem;width:90%}input,button{width:100%;padding:.7rem;margin:.4rem 0;
+border-radius:.5rem;border:1px solid #444;background:#1c1c1c;color:#eee;box-sizing:border-box}
+button{background:#2b6cb0;border:0;cursor:pointer}#err{color:#f88;min-height:1.2em}</style>
+</head><body><main>
+<h1>Studio IA</h1>
+<p>Pega el token de acceso que se imprimió en la terminal que lanzó Studio.</p>
+<form id="f"><input id="t" type="password" autocomplete="current-password"
+placeholder="Token de acceso" autofocus>
+<button type="submit">Entrar</button><p id="err"></p></form>
+<script>
+document.getElementById('f').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const err = document.getElementById('err');
+  err.textContent = '';
+  try {
+    const r = await fetch('/api/login', {method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({token: document.getElementById('t').value.trim()})});
+    if (r.ok) { location.href = '/'; return; }
+    err.textContent = r.status === 429
+      ? 'Demasiados intentos fallidos. Espera unos minutos.'
+      : 'Token incorrecto.';
+  } catch (_) { err.textContent = 'No se pudo conectar.'; }
+});
+</script></main></body></html>"""
+
+
+def _is_mcp_self_authenticated_path(path: str) -> bool:
+    # /mcp y subrutas exigen STUDIO_MCP_TOKEN en su propio handler
+    # (bridge.py sin token no incrusta credenciales; arena/emparejar son
+    # públicas por diseño y no entregan credenciales de esta instancia).
+    return path == "/mcp" or path.startswith("/mcp/")
+
+
+@app.middleware("http")
+async def _require_access_auth(request: Request, call_next):
+    from studio import access_auth
+
+    if not access_auth.access_auth_enabled():
+        return await call_next(request)
+    path = str(request.url.path)
+    if path in ("/login", "/api/login") or _is_mcp_self_authenticated_path(path):
+        return await call_next(request)
+    if access_auth.request_is_authenticated(request):
+        return await call_next(request)
+    accept = (request.headers.get("accept") or "").lower()
+    if request.method == "GET" and (path == "/" or "text/html" in accept):
+        return HTMLResponse(_LOGIN_HTML, status_code=401)
+    return JSONResponse(
+        {"ok": False, "detail": "Acceso no autorizado. Pega el token de acceso impreso en la terminal que lanzó Studio."},
+        status_code=401,
+    )
+
+
+@app.get("/login")
+def serve_login(request: Request):
+    from studio import access_auth
+
+    if not access_auth.access_auth_enabled() or access_auth.request_is_authenticated(request):
+        return RedirectResponse("/", status_code=303)
+    return HTMLResponse(_LOGIN_HTML)
+
+
+@app.post("/api/login")
+async def api_login(request: Request):
+    from studio import access_auth
+
+    if not access_auth.access_auth_enabled():
+        return {"ok": True, "access_auth_enabled": False}
+    ip = access_auth.client_ip(request)
+    remaining = access_auth.blocked_seconds_remaining(ip)
+    if remaining > 0:
+        return JSONResponse(
+            {"ok": False, "detail": "Demasiados intentos fallidos. Espera unos minutos."},
+            status_code=429,
+            headers={"Retry-After": str(remaining)},
+        )
+    provided = ""
+    try:
+        body = await request.json()
+        if isinstance(body, dict):
+            provided = str(body.get("token") or "")
+    except Exception:
+        try:
+            form = await request.form()
+            provided = str(form.get("token") or "")
+        except Exception:
+            provided = ""
+    if not access_auth.verify_access_token(provided):
+        access_auth.record_login_attempt(ip, success=False)
+        return JSONResponse({"ok": False, "detail": "Token incorrecto."}, status_code=401)
+    access_auth.record_login_attempt(ip, success=True)
+    response = JSONResponse({"ok": True})
+    proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "").lower()
+    response.set_cookie(
+        access_auth.COOKIE_NAME,
+        access_auth.make_session_cookie_value(),
+        max_age=access_auth.SESSION_TTL_SECONDS,
+        httponly=True,
+        samesite="lax",
+        secure=proto == "https",
+        path="/",
+    )
+    return response
+
+
+@app.get("/api/access/status")
+def api_access_status() -> Dict[str, Any]:
+    """Quién se ha conectado o ha intentado entrar (solo con sesión válida)."""
+    from studio import access_auth
+
+    return access_auth.status_snapshot()
 
 
 # Registro persistente: arranque de la aplicación con el contexto del entorno.

@@ -18,6 +18,10 @@ import os, subprocess, tempfile; repo=tempfile.mkdtemp(prefix="studio-ai-"); sub
 
 ---
 
+## Acceso a la interfaz (token de terminal)
+
+La URL del túnel no es secreta. Al lanzar Studio (Colab o Termux) se genera un **token de acceso** nuevo que solo se imprime en la terminal/celda que lo lanza: al abrir la interfaz hay que pegarlo en la pantalla de acceso, y sin él no se ve nada ni se puede copiar la configuración MCP. Los intentos de acceso por IP (éxitos, fallos y bloqueos tras 5 fallos seguidos) se ven en la terminal y, con sesión iniciada, en `GET /api/access/status`. Para fijar el token, exporta `STUDIO_ACCESS_TOKEN` antes de lanzar.
+
 ## Conectar un harness/agente móvil por MCP
 
 - La lista autoritativa de herramientas y schemas llega por `tools/list`; el inventario completo y el mapa del código están en [`docs/AGENT_GUIDE.md`](docs/AGENT_GUIDE.md) y [`AGENTS.md`](AGENTS.md).
