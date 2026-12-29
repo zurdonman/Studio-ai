@@ -268,6 +268,25 @@ def _wait_ready(proc: subprocess.Popen, base: str, job: Any, timeout: float = 18
     raise TimeoutError("COMFY_SERVER_START_TIMEOUT")
 
 
+def _comfy_proxy_authorized(headers: Any, cookies: Any, query: Any) -> bool:
+    """El túnel de ComfyUI es otro origen público: exige el mismo token de acceso.
+
+    Sin STUDIO_ACCESS_TOKEN (desarrollo local) se mantiene el comportamiento
+    anterior. Con token, vale la cookie de sesión de este origen (se crea al
+    entrar una vez con ?acceso=<token> desde la UI autenticada de Studio) o
+    la cabecera X-Studio-Access-Token.
+    """
+    from studio import access_auth
+
+    if not access_auth.access_auth_enabled():
+        return True
+    if access_auth.session_cookie_is_valid((cookies or {}).get(access_auth.COOKIE_NAME, "")):
+        return True
+    if access_auth.verify_access_token((headers or {}).get("X-Studio-Access-Token", "")):
+        return True
+    return access_auth.verify_access_token((query or {}).get("acceso", ""))
+
+
 def _proxy_target(base: str, request_path: str) -> str:
     return base.rstrip("/") + "/" + request_path.lstrip("/")
 
@@ -294,6 +313,20 @@ def _start_ui_proxy(base: str) -> int:
         _PROXY_READY.clear()
 
     async def handler(request):
+        from studio import access_auth
+
+        if not _comfy_proxy_authorized(request.headers, request.cookies, request.query):
+            return web.Response(status=401, text="Acceso no autorizado. Abre ComfyUI desde la interfaz de Studio con sesión iniciada.")
+        # Primer acceso con ?acceso=<token>: deja cookie de sesión en este
+        # origen y redirige a la URL limpia para que el token no quede en la barra.
+        if access_auth.access_auth_enabled() and request.query.get("acceso"):
+            clean = request.rel_url.with_query(
+                {k: v for k, v in request.query.items() if k != "acceso"})
+            resp = web.HTTPFound(str(clean))
+            resp.set_cookie(access_auth.COOKIE_NAME, access_auth.make_session_cookie_value(),
+                            max_age=access_auth.SESSION_TTL_SECONDS, httponly=True,
+                            samesite="Lax", secure=True, path="/")
+            raise resp
         target = _proxy_target(base, request.rel_url.raw_path_qs)
         if request.headers.get("Upgrade", "").lower() == "websocket":
             client_ws = web.WebSocketResponse(autoping=True)
@@ -617,7 +650,15 @@ def get_status(include_ui_url: bool = False) -> dict[str, Any]:
             "shared_model_paths_configured": SHARED_MODEL_PATHS.is_file(),
         }
         if include_ui_url:
-            result["ui_url"] = _UI_URL
+            # Solo lo pide la API autenticada de Studio: el enlace lleva el
+            # token de acceso una vez y el proxy lo cambia por cookie.
+            from studio import access_auth
+
+            ui_url = _UI_URL
+            if ui_url and access_auth.access_auth_enabled():
+                sep = "&" if "?" in ui_url else "?"
+                ui_url = f"{ui_url}{sep}acceso={access_auth.expected_access_token()}"
+            result["ui_url"] = ui_url
         return result
 
 

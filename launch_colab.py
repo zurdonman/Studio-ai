@@ -165,12 +165,15 @@ def start_cloudflared_tunnel(port: int, diagnostics: DiagnosticSession | None = 
     return proc, public_url[0]
 
 
-def _register_tunnel(port: int, url: str) -> None:
+def _register_tunnel(port: int, url: str, access_token: str = "") -> None:
     try:
+        headers = {"Content-Type": "application/json"}
+        if access_token:
+            headers["X-Studio-Access-Token"] = access_token
         req = urllib.request.Request(
             f"http://127.0.0.1:{port}/api/mcp/tunnel-info",
             data=json.dumps({"public_url": url}).encode("utf-8"),
-            headers={"Content-Type": "application/json"}, method="POST")
+            headers=headers, method="POST")
         urllib.request.urlopen(req, timeout=4).close()
     except Exception:
         pass
@@ -224,7 +227,8 @@ class TunnelRetry:
 
 
 def wait_for_local_server(port: int, timeout: float = 35.0,
-                          proc: "subprocess.Popen | None" = None) -> dict | None:
+                          proc: "subprocess.Popen | None" = None,
+                          access_token: str = "") -> dict | None:
     """Espera a que el servidor responda.
 
     Si el hijo muere, se corta la espera de inmediato: antes se quedaba 35 s
@@ -239,7 +243,10 @@ def wait_for_local_server(port: int, timeout: float = 35.0,
                   flush=True)
             return None
         try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/status", timeout=2) as resp:
+            req = urllib.request.Request(f"http://127.0.0.1:{port}/api/status")
+            if access_token:
+                req.add_header("X-Studio-Access-Token", access_token)
+            with urllib.request.urlopen(req, timeout=2) as resp:
                 if resp.status == 200:
                     return json.loads(resp.read().decode("utf-8"))
         except Exception:
@@ -299,6 +306,11 @@ def main() -> None:
     # Token NUEVO en cada arranque: si uno se filtra (captura, chat, log), muere al reiniciar.
     # Para fijarlo, exporta STUDIO_MCP_TOKEN antes de lanzar.
     mcp_token = os.environ.get("STUDIO_MCP_TOKEN", "").strip() or f"st_mcp_{secrets.token_hex(12)}"
+    # Token de acceso a la interfaz: nuevo en cada arranque y mostrado SOLO en
+    # esta terminal/celda. La URL del túnel no es secreta; sin este token, quien
+    # la abra solo ve la pantalla de acceso. Para fijarlo, exporta
+    # STUDIO_ACCESS_TOKEN antes de lanzar.
+    access_token = os.environ.get("STUDIO_ACCESS_TOKEN", "").strip() or f"st_acceso_{secrets.token_urlsafe(18)}"
 
     # Token de GitHub para el canal de control (solo se usa para leer/escribir 2 ficheros
     # del propio repo). Se acepta por entorno o por fichero para no dejarlo en el historial.
@@ -320,6 +332,7 @@ def main() -> None:
     env["PORT"] = str(PORT)
     env["PYTHONUNBUFFERED"] = "1"
     env["STUDIO_MCP_TOKEN"] = mcp_token
+    env["STUDIO_ACCESS_TOKEN"] = access_token
     if gh_token:
         env["STUDIO_CHANNEL_GH_TOKEN"] = gh_token
     env["PYTHONFAULTHANDLER"] = "1"
@@ -350,7 +363,7 @@ def main() -> None:
     log_thread = threading.Thread(target=_stream_server_logs, daemon=True)
     log_thread.start()
 
-    initial_status = wait_for_local_server(PORT, timeout=35.0, proc=server_proc)
+    initial_status = wait_for_local_server(PORT, timeout=35.0, proc=server_proc, access_token=access_token)
     if not initial_status:
         print("❌ El servidor tardó demasiado en responder.", flush=True)
         _stop_process(server_proc)
@@ -364,7 +377,7 @@ def main() -> None:
     colab_url = try_colab_proxy_url(PORT)
 
     if cf_url:
-        _register_tunnel(PORT, cf_url)
+        _register_tunnel(PORT, cf_url, access_token)
 
     # Canal de control por GitHub (para agentes que no alcanzan el túnel, como arena.ai).
     # NO se lanza aquí: se enciende desde el panel MCP con un botón, para que el estado
@@ -412,6 +425,11 @@ def main() -> None:
     msg_lines = ["✨ STUDIO IA ACTIVO (SERVIDOR LOCAL) ✨"]
     if cf_url:
         msg_lines.append(f"👉 Interfaz Web (PC o móvil):      {cf_url}")
+    msg_lines.append(f"🔐 Token de acceso a la interfaz:  {access_token}")
+    msg_lines.append("   Pégalo en la pantalla de acceso al abrir la interfaz. Solo se muestra")
+    msg_lines.append("   aquí, en esta terminal: no lo compartas. La URL del túnel NO es")
+    msg_lines.append("   secreta; sin este token, quien la abra no ve nada. Intentos de")
+    msg_lines.append("   acceso por IP en /api/access/status (con sesión iniciada).")
     if colab_url:
         msg_lines.append(f"🔹 Enlace alternativo Colab:       {colab_url}")
     if not cf_url and not colab_url:
@@ -482,7 +500,7 @@ def main() -> None:
                 new_proc, new_url = result
                 if new_proc and new_url and new_proc.poll() is None:
                     cf_proc, cf_url = new_proc, new_url
-                    _register_tunnel(PORT, cf_url)
+                    _register_tunnel(PORT, cf_url, access_token)
                     diagnostics.event("tunnel_reconnected", public_url=cf_url, tunnel_pid=cf_proc.pid)
                     print(f"✅ Túnel reconectado. Nuevo enlace Web: {cf_url}", flush=True)
                     print(f"   Nuevo enlace MCP (privado): {cf_url}/mcp/guia?token={mcp_token}", flush=True)

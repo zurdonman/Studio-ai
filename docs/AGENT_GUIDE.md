@@ -13,6 +13,23 @@ Esta guía es el mapa operativo y de código de Studio IA para agentes conectado
 
 La guía extensa está en `GET /mcp/guia`; la respuesta compacta de conexión está en `GET /mcp/connect.json`; esta guía de código está en `GET /mcp/agent-guide.md`.
 
+## Comentarios del agente en el log en tiempo real (obligatorio)
+
+El usuario sigue el trabajo en directo en el log de Studio (panel Colab, vista Ejecución, que sigue `/content/studio.log` en tiempo real). Los comandos y salidas salen solos, pero **los comentarios los tiene que escribir el agente**: sin ellos el usuario ve comandos sin saber qué se está haciendo ni por qué.
+
+Regla: en cada paso, antes de ejecutar un comando o una herramienta, escribe una línea de comentario en lenguaje natural en `/content/studio.log`, y otra con el progreso y el resultado al terminar. Formato exacto, con el prefijo `[Muse]` (el panel lo destaca en ámbar):
+
+```bash
+echo "[Muse] Instalando Blender y su MCP para animar en la T4" >> /content/studio.log
+# ... comando ...
+echo "[Muse] Blender listo, probando GPU con 24 fotogramas" >> /content/studio.log
+```
+
+- Comenta cada decisión, cada comando importante, el progreso de trabajos largos (porcentaje, fotogramas, ms/fotograma) y cada resultado o error, en frases cortas que se entiendan sin saber programar.
+- Si el trabajo va por shell de Colab o por celdas, las líneas `[Muse]` van igual a `/content/studio.log`; es el archivo que el panel sigue en vivo.
+- Nunca metas tokens, enlaces con token ni secretos en esas líneas.
+- Si el log se para, el usuario no sabe si el agente trabaja o está colgado: comenta también las esperas largas.
+
 ## Inventario MCP actual (50 herramientas)
 
 `tools/list` entrega nombres, schemas completos, defaults y enums. Hay 49 herramientas funcionales de Studio y una de shell completa disponible solo en el MCP directo autenticado. El canal GitHub público conserva su allowlist de 49 herramientas y no acepta órdenes de shell. Agrupación funcional:

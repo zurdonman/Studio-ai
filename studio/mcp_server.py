@@ -4239,41 +4239,21 @@ python3 studio_mcp.py --cli studio_export_session_log '{{"format": "md"}}'
     return PlainTextResponse(content=guide, media_type="text/markdown; charset=utf-8")
 
 
-# La UI se identifica con `X-Studio-UI: 1` y el navegador añade su Origin al mismo host.
-_UI_HEADER = "x-studio-ui"
-
-
-def _request_origin(request: Request) -> str:
-    """Origen con el que el navegador VE esta instancia.
-
-    Detrás del túnel (Cloudflare o el proxy de Colab) el `Host` que llega al servidor
-    puede ser `127.0.0.1`, mientras el navegador manda `Origin: https://<túnel>`.
-    Sin `x-forwarded-host`/`Referer` la comprobación fallaba y el panel recibía 403 en
-    todas las acciones del canal: el botón parecía muerto.
-    """
-    def _first(name: str) -> str:
-        return (request.headers.get(name) or "").split(",")[0].strip()
-
-    proto = _first("x-forwarded-proto") or request.url.scheme or "http"
-    host = _first("x-forwarded-host") or _first("host")
-    if host:
-        return f"{proto}://{host}".rstrip("/")
-    # Último recurso: deducir el host del navegador a partir de su propio Origin.
-    for header in ("origin", "referer"):
-        value = (request.headers.get(header) or "").strip()
-        if value.startswith(("http://", "https://")):
-            parts = value.split("/")
-            return "//".join(parts[:3]) if len(parts) >= 3 else value
-    return ""
-
-
 def _caller_is_trusted(request: Request) -> bool:
-    """Quién puede recibir el token: la UI servida por ESTE host, o quien ya lo presenta.
+    """Quién puede recibir el token MCP: quien ya lo presenta, o la UI autenticada.
 
-    La IP del cliente no sirve como criterio: detrás de Cloudflare/Colab todas las
-    peticiones llegan como 127.0.0.1. Se exige coincidencia de `Origin`/`Referer` con el
-    host público y la cabecera `X-Studio-UI` que añade el propio panel.
+    Antes se confiaba en `Origin` + cabecera `X-Studio-UI: 1` + llegada por
+    loopback, pero el túnel Cloudflare termina en loopback: cualquier extraño
+    que conociera la URL podía falsificar esas cabeceras con curl y recibir
+    el token MCP completo. Origin y cabeceras del panel no prueban nada.
+
+    Ahora solo prueba identidad: (1) presentar el token MCP correcto, o
+    (2) una sesión de acceso válida (cookie firmada tras pegar el token de
+    acceso impreso en la terminal que lanzó Studio, ver studio/access_auth.py).
+    Sin ningún token configurado (desarrollo local) se mantiene el acceso libre.
     """
+    from studio import access_auth
+
     provided = ""
     auth_hdr = request.headers.get("authorization") or ""
     if auth_hdr.lower().startswith("bearer "):
@@ -4283,30 +4263,11 @@ def _caller_is_trusted(request: Request) -> bool:
     expected = get_expected_mcp_token()
     if expected and provided and secrets.compare_digest(provided, expected):
         return True
-    ui_header = (request.headers.get(_UI_HEADER) or "").strip().lower()
-    if ui_header != "1":
-        return False
-    ours = _request_origin(request)
-    origin = (request.headers.get("origin") or "").strip().rstrip("/")
-    referer = (request.headers.get("referer") or "").strip()
-    # Mismo host explícito.
-    if ours and origin and origin == ours:
+    if access_auth.request_is_authenticated(request):
         return True
-    if ours and referer and (referer == ours or referer.startswith(ours + "/")):
-        return True
-    # El proxy no reenvía el host: se acepta el `Origin` del navegador SOLO si la
-    # petición llega por loopback (el túnel termina en el propio Colab) y con la
-    # cabecera del panel, que una página ajena no puede poner sin preflight CORS.
-    if origin.startswith(("http://", "https://")) and _via_loopback(request):
+    if not expected and not access_auth.access_auth_enabled():
         return True
     return False
-
-
-def _via_loopback(request: Request) -> bool:
-    """¿La petición entró por el propio servidor (proxy/túnel local) y no de fuera?"""
-    client = getattr(request, "client", None)
-    host = getattr(client, "host", "") or ""
-    return host in ("127.0.0.1", "::1", "localhost", "")
 
 
 def _redacted_connection_details(request: Request) -> Dict[str, Any]:
