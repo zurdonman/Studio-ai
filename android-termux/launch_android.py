@@ -65,23 +65,39 @@ def main():
         print("El servidor no respondio en 90 s; revisa los errores de arriba.")
         proc.terminate(); return 1
     url = None; cf = None
-    try:
-        cf = subprocess.Popen(["cloudflared", "tunnel", "--url", f"http://127.0.0.1:{PORT}", "--no-autoupdate"],
-                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    except FileNotFoundError:
-        print("cloudflared no esta instalado: pkg install -y cloudflared (solo acceso local)")
-    if cf:
-        def read():
-            nonlocal url
+    for intento in range(1, 4):
+        try:
+            cf = subprocess.Popen(["cloudflared", "tunnel", "--url", f"http://127.0.0.1:{PORT}", "--no-autoupdate"],
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        except FileNotFoundError:
+            print("cloudflared no esta instalado: pkg install -y cloudflared", flush=True)
+            cf = None; break
+        print(f"Abriendo tunel Cloudflare (intento {intento} de 3)...", flush=True)
+        estado = {"url": None}
+        def read(cf=cf, estado=estado):
             for line in cf.stdout:
+                line = line.rstrip()
+                if line: print(f"[cloudflared] {line}", flush=True)
                 m = re.search(r"https://[a-zA-Z0-9-]+\.trycloudflare\.com", line)
-                if m and not url: url = m.group(0)
+                if m and not estado["url"]: estado["url"] = m.group(0)
         threading.Thread(target=read, daemon=True).start()
-        for _ in range(60):
-            if url: break
+        for _ in range(90):
+            if estado["url"] or cf.poll() is not None: break
             time.sleep(0.5)
+        if estado["url"]:
+            url = estado["url"]; break
+        print(f"cloudflared no dio URL en el intento {intento}"
+              + (f" (salio con codigo {cf.returncode})" if cf.poll() is not None else " (45 s sin URL)"),
+              flush=True)
+        if cf.poll() is None: cf.terminate()
+        cf = None
+        if intento < 3: time.sleep(3)
     base = url or f"http://127.0.0.1:{PORT}"
-    print("\nSTUDIO IA MOVIL ACTIVO")
+    if url:
+        print("\nSTUDIO IA MOVIL ACTIVO (con tunel Cloudflare)")
+    else:
+        print("\nSIN TUNEL: Studio solo en local, Muse NO puede conectarse a tu telefono.")
+        print("Revisa los errores [cloudflared] de arriba y relanza; a veces Cloudflare tarda en publicar el tunel.")
     print(f"Interfaz: {base}")
     print(f"Guia para tu agente: {base}/mcp/guia?token={token}")
     print(f"Endpoint MCP: {base}/mcp?token={token}")
