@@ -4,7 +4,10 @@ Lanzador todo-en-uno para Google Colab:
 1. Instala dependencias en limpio sin importar diffusers/bitsandbytes antes de tiempo.
 2. Arranca app.py en un PROCESO PYTHON NUEVO con salida sin buffer (PYTHONUNBUFFERED=1)
    y redirige cada línea en tiempo real a la celda de Google Colab (ipykernel OutStream).
-3. Abre enlace directo https://... con cloudflared efímero (sin cuentas ni claves) + proxy nativo de Colab.
+3. Abre DOS túneles efímeros en paralelo (sin cuentas ni claves): Cloudflare
+   (https://...trycloudflare.com) y bore (http://bore.pub:PUERTO), + proxy nativo
+   de Colab. Si uno cae o no resuelve DNS, el otro sigue. Desactiva bore con
+   STUDIO_BORE_TUNNEL=0 o Cloudflare con STUDIO_CLOUDFLARE_TUNNEL=0.
 4. Escucha el botón «Liberar GPU» de la interfaz para desconectar la máquina de Colab al instante.
 """
 
@@ -17,6 +20,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import tarfile
 import threading
 import time
 import traceback
@@ -165,6 +169,84 @@ def start_cloudflared_tunnel(port: int, diagnostics: DiagnosticSession | None = 
     return proc, public_url[0]
 
 
+def _bore_url(line: str) -> str | None:
+    """Extract bore.pub endpoint: 'listening at bore.pub:12345'."""
+    m = re.search(r"bore\.pub:(\d{2,5})\b", line)
+    return f"http://bore.pub:{m.group(1)}" if m else None
+
+
+def _bore_enabled() -> bool:
+    return os.environ.get("STUDIO_BORE_TUNNEL", "1").strip().lower() not in {"0", "false", "no", "off"}
+
+
+def _cloudflare_enabled() -> bool:
+    return os.environ.get("STUDIO_CLOUDFLARE_TUNNEL", "1").strip().lower() not in {"0", "false", "no", "off"}
+
+
+def start_bore_tunnel(port: int, diagnostics: DiagnosticSession | None = None) -> tuple[subprocess.Popen | None, str | None]:
+    """Segundo túnel gratuito sin cuenta: bore.pub. HTTP (sin TLS); el token
+    de acceso/MCP sigue protegiendo interfaz y agente igual que en Cloudflare."""
+    if platform.system().lower() != "linux" or not _bore_enabled():
+        return None, None
+    bin_path = ROOT_DIR / "bore"
+    if not bin_path.exists():
+        arch = platform.machine().lower()
+        bore_arch = "aarch64-unknown-linux-musl" if ("aarch64" in arch or "arm64" in arch) else "x86_64-unknown-linux-musl"
+        url = f"https://github.com/ekzhang/bore/releases/download/v0.5.3/bore-v0.5.3-{bore_arch}.tar.gz"
+        archive = ROOT_DIR / "bore.tar.gz.download"
+        try:
+            print("🌐 Descargando conector ligero bore (sin cuenta)...", flush=True)
+            urllib.request.urlretrieve(url, str(archive))
+            with tarfile.open(archive, "r:gz") as tar:
+                member = next((m for m in tar.getmembers() if Path(m.name).name == "bore"), None)
+                if member is None:
+                    raise RuntimeError("el archivo de bore no contiene el binario")
+                src = tar.extractfile(member)
+                if src is None:
+                    raise RuntimeError("no se pudo extraer bore")
+                bin_path.write_bytes(src.read())
+            bin_path.chmod(0o755)
+        except Exception as exc:
+            bin_path.unlink(missing_ok=True)
+            if diagnostics:
+                diagnostics.write("tunnel.log", f"Error descargando bore: {exc}\n")
+            print(f"⚠️ No se pudo descargar bore ({exc}). Sigue el túnel Cloudflare.", flush=True)
+            return None, None
+        finally:
+            archive.unlink(missing_ok=True)
+    try:
+        proc = subprocess.Popen(
+            [str(bin_path), "local", str(port), "--to", "bore.pub"],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
+        )
+    except OSError as exc:
+        if diagnostics:
+            diagnostics.write("tunnel.log", f"No se pudo iniciar bore: {exc}\n")
+        print(f"⚠️ No se pudo iniciar bore: {exc}", flush=True)
+        return None, None
+    public_url: list[str] = []
+    def _reader() -> None:
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            if diagnostics:
+                diagnostics.write("tunnel.log", line)
+            url = _bore_url(line)
+            if url and not public_url:
+                public_url.append(url)
+    t = threading.Thread(target=_reader, daemon=True)
+    t.start()
+    deadline = time.time() + 18
+    while time.time() < deadline and not public_url:
+        if proc.poll() is not None:
+            break
+        time.sleep(0.3)
+    if not public_url or proc.poll() is not None:
+        _stop_process(proc)
+        t.join(timeout=1)
+        return None, None
+    return proc, public_url[0]
+
+
 def _register_tunnel(port: int, url: str, access_token: str = "") -> None:
     try:
         headers = {"Content-Type": "application/json"}
@@ -181,8 +263,9 @@ def _register_tunnel(port: int, url: str, access_token: str = "") -> None:
 
 class TunnelRetry:
     """One background retry at a time; never restarts the local server or its jobs."""
-    def __init__(self, port: int, diagnostics: DiagnosticSession):
+    def __init__(self, port: int, diagnostics: DiagnosticSession, starter=None):
         self.port, self.diagnostics = port, diagnostics
+        self.starter = starter or start_cloudflared_tunnel
         self._results: queue.Queue = queue.Queue()
         self._lock = threading.Lock()
         self._closed = False
@@ -194,7 +277,7 @@ class TunnelRetry:
                 return False
             def run():
                 try:
-                    proc, url = start_cloudflared_tunnel(self.port, self.diagnostics)
+                    proc, url = self.starter(self.port, self.diagnostics)
                 except Exception as exc:
                     self.diagnostics.write("tunnel.log", f"Error reintentando túnel: {exc}\n")
                     proc, url = None, None
@@ -373,11 +456,15 @@ def main() -> None:
         raise RuntimeError("Studio no pudo arrancar; ver server.log. Los pesos no se han borrado.")
 
     print("🔗 [3/3] Abriendo enlace de acceso y conector MCP...", flush=True)
-    cf_proc, cf_url = start_cloudflared_tunnel(PORT, diagnostics=diagnostics)
+    cf_proc, cf_url = (start_cloudflared_tunnel(PORT, diagnostics=diagnostics)
+                       if _cloudflare_enabled() else (None, None))
+    bore_proc, bore_url = start_bore_tunnel(PORT, diagnostics=diagnostics)
     colab_url = try_colab_proxy_url(PORT)
 
     if cf_url:
         _register_tunnel(PORT, cf_url, access_token)
+    elif bore_url:
+        _register_tunnel(PORT, bore_url, access_token)
 
     # Canal de control por GitHub (para agentes que no alcanzan el túnel, como arena.ai).
     # NO se lanza aquí: se enciende desde el panel MCP con un botón, para que el estado
@@ -421,10 +508,12 @@ def main() -> None:
     disk = hw.get("disk", {})
     cred = hw.get("credits", {})
 
-    base_ext = cf_url or colab_url or f"http://127.0.0.1:{PORT}"
+    base_ext = cf_url or bore_url or colab_url or f"http://127.0.0.1:{PORT}"
     msg_lines = ["✨ STUDIO IA ACTIVO (SERVIDOR LOCAL) ✨"]
     if cf_url:
-        msg_lines.append(f"👉 Interfaz Web (PC o móvil):      {cf_url}")
+        msg_lines.append(f"👉 Interfaz Web Cloudflare:        {cf_url}")
+    if bore_url:
+        msg_lines.append(f"👉 Interfaz Web bore (respaldo):   {bore_url}")
     msg_lines.append(f"🔐 Token de acceso a la interfaz:  {access_token}")
     msg_lines.append("   Pégalo en la pantalla de acceso al abrir la interfaz. Solo se muestra")
     msg_lines.append("   aquí, en esta terminal: no lo compartas. La URL del túnel NO es")
@@ -432,13 +521,13 @@ def main() -> None:
     msg_lines.append("   acceso por IP en /api/access/status (con sesión iniciada).")
     if colab_url:
         msg_lines.append(f"🔹 Enlace alternativo Colab:       {colab_url}")
-    if not cf_url and not colab_url:
+    if not cf_url and not bore_url and not colab_url:
         msg_lines.append("⚠️ Sin enlace público por ahora. El servidor sigue activo; se reintentará el túnel.")
     msg_lines.append(
         f"🖥️  Hardware: {gpu.get('gpu_name', 'CPU')} · Disco libre: {disk.get('free_gb', '?')} GB · Tarifa: {cred.get('hourly_rate', 0)} u/h"
     )
     msg_lines.append("─" * 74)
-    if cf_url or colab_url:
+    if cf_url or bore_url or colab_url:
         msg_lines.append("🤖 CONEXIÓN PARA TU AGENTE (Termux Android / DeepSeek / Qwen / Claude / Codex):")
         msg_lines.append("   📱 [OPCIÓN MÁS FÁCIL - TERMUX / DEEPSEEK / QWEN] Copia este enlace único con token")
         msg_lines.append("      y dáselo a tu agente en el chat («Lee con curl este enlace y conéctate»):")
@@ -453,6 +542,9 @@ def main() -> None:
         msg_lines.append(
             f'     curl -fsSL "{base_ext}/mcp/bridge.py?token={mcp_token}" -o studio_mcp.py && (claude mcp remove studio-ia >/dev/null 2>&1 || true) && claude mcp add studio-ia -- python3 "$(pwd)/studio_mcp.py"'
         )
+        if bore_url and bore_url != base_ext:
+            msg_lines.append(f"   🕳️  Respaldo bore MCP: {bore_url}/mcp/guia?token={mcp_token}")
+            msg_lines.append("      (bore va por HTTP sin TLS; el token sigue protegiendo el acceso)")
     msg_lines.append("─" * 74)
     msg_lines.append(msg_channel)
     if not gh_token:
@@ -471,10 +563,12 @@ def main() -> None:
     msg_lines.append("📡 Debajo verás EN TIEMPO REAL todo lo que hagas tú en la Web o tu Agente vía MCP:")
     _print_box(msg_lines)
 
-    diagnostics.event("ready", status="running", public_url=cf_url, tunnel_pid=cf_proc.pid if cf_proc else None)
+    diagnostics.event("ready", status="running", public_url=cf_url or bore_url, bore_url=bore_url, tunnel_pid=cf_proc.pid if cf_proc else None)
     requested_stop = False
     retry = TunnelRetry(PORT, diagnostics)
-    retry_at = time.monotonic() + TUNNEL_RETRY_INITIAL_SECONDS if not cf_url and platform.system().lower() == "linux" else float("inf")
+    bore_retry = TunnelRetry(PORT, diagnostics, starter=start_bore_tunnel)
+    retry_at = time.monotonic() + TUNNEL_RETRY_INITIAL_SECONDS if not cf_url and _cloudflare_enabled() and platform.system().lower() == "linux" else float("inf")
+    bore_retry_at = time.monotonic() + TUNNEL_RETRY_INITIAL_SECONDS if not bore_url and _bore_enabled() and platform.system().lower() == "linux" else float("inf")
     last_sample = 0.0
     drive_request_file = data_dir / "state" / "drive" / "mount_request.json"
     try:
@@ -512,6 +606,29 @@ def main() -> None:
                     diagnostics.event("tunnel_retry_failed")
                     print("⚠️ Aún no se ha podido abrir el túnel. Se volverá a intentar en 30 s; revisa tunnel.log.", flush=True)
                     retry_at = time.monotonic() + TUNNEL_RETRY_SECONDS
+            if bore_proc and bore_proc.poll() is not None:
+                diagnostics.event("bore_tunnel_exited", tunnel_returncode=bore_proc.returncode)
+                print("⚠️ El túnel bore terminó; Cloudflare y el servidor siguen. Se reintentará bore.", flush=True)
+                bore_proc, bore_url = None, None
+                bore_retry_at = time.monotonic() + TUNNEL_RETRY_INITIAL_SECONDS
+            bore_result = bore_retry.result()
+            if bore_result is not None:
+                new_proc, new_url = bore_result
+                if new_proc and new_url and new_proc.poll() is None:
+                    bore_proc, bore_url = new_proc, new_url
+                    if not cf_url:
+                        _register_tunnel(PORT, bore_url, access_token)
+                    diagnostics.event("bore_tunnel_reconnected", public_url=bore_url, tunnel_pid=bore_proc.pid)
+                    print(f"✅ Túnel bore reconectado. Enlace respaldo: {bore_url}", flush=True)
+                    print(f"   Enlace MCP bore (privado): {bore_url}/mcp/guia?token={mcp_token}", flush=True)
+                    bore_retry_at = float("inf")
+                else:
+                    if new_proc:
+                        _stop_process(new_proc)
+                    bore_retry_at = time.monotonic() + TUNNEL_RETRY_SECONDS
+            if bore_proc is None and time.monotonic() >= bore_retry_at:
+                if bore_retry.start():
+                    bore_retry_at = float("inf")
             if cf_proc is None and time.monotonic() >= retry_at:
                 if retry.start():
                     diagnostics.event("tunnel_retry_started")
@@ -524,6 +641,8 @@ def main() -> None:
                 _stop_process(server_proc)
                 if cf_proc:
                     _stop_process(cf_proc)
+                if bore_proc:
+                    _stop_process(bore_proc)
                 log_thread.join(timeout=2)
                 diagnostics.event("user_shutdown", status="stopped")
                 disconnect_colab_if_possible()
@@ -534,10 +653,13 @@ def main() -> None:
         print("\n⏹️ Deteniendo Studio IA por solicitud del usuario...", flush=True)
     finally:
         retry.close()
+        bore_retry.close()
         already_exited = server_proc.poll() is not None
         _stop_process(server_proc)
         if cf_proc:
             _stop_process(cf_proc)
+        if bore_proc:
+            _stop_process(bore_proc)
         log_thread.join(timeout=2)
         exit_info = describe_exit(server_proc.returncode, diagnostics.before, memory_snapshot())
         unexpected = already_exited and not requested_stop

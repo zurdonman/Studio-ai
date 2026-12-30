@@ -21,6 +21,8 @@ Unselected files/
 
 # Archivos temporales y túneles
 cloudflared
+bore
+bore.tar.gz.download
 cloudflared.exe
 *.log
 .DS_Store

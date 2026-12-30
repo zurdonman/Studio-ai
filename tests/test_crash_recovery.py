@@ -391,6 +391,7 @@ def test_launcher_reconnects_tunnel_without_restarting_server(monkeypatch, tmp_p
             return None, None
         return subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(20)']), 'https://fresh-quick.trycloudflare.com'
     monkeypatch.setattr(launcher, 'start_cloudflared_tunnel', fake_start)
+    monkeypatch.setattr(launcher, 'start_bore_tunnel', lambda *a, **k: (None, None))
     monkeypatch.setattr(launcher, '_register_tunnel', lambda port, url: registrations.append(url))
     launcher.main()
     output = capsys.readouterr().out
@@ -425,6 +426,7 @@ def test_launcher_recovers_tunnel_exit_while_server_keeps_running(monkeypatch, t
         proc = subprocess.Popen([sys.executable, '-c', f'import time; time.sleep({sleep_time})'])
         return proc, f'https://quick-{len(calls)}.trycloudflare.com'
     monkeypatch.setattr(launcher, 'start_cloudflared_tunnel', fake_start)
+    monkeypatch.setattr(launcher, 'start_bore_tunnel', lambda *a, **k: (None, None))
     monkeypatch.setattr(launcher, '_register_tunnel', lambda port, url: registrations.append(url))
     launcher.main()
     output = capsys.readouterr().out
@@ -514,3 +516,20 @@ def test_wan_flf2v_fp8_real_tiny_meta_loader(tmp_path, original_format):
     result=_load_wan_fp8_single_file_transformer(WanTransformer3DModel,sf,base)
     assert not any(p.is_meta for p in result.parameters())
     assert torch.equal(result.condition_embedder.image_embedder.pos_embed.detach().float(),pos.float())
+
+
+def test_bore_url_parse_and_start(monkeypatch, tmp_path):
+    import launch_colab as launcher
+    assert launcher._bore_url('listening at bore.pub:54321') == 'http://bore.pub:54321'
+    assert launcher._bore_url('connecting to bore.pub') is None
+    monkeypatch.setattr(launcher, 'ROOT_DIR', tmp_path)
+    binary = tmp_path / 'bore'
+    binary.write_text('#!/bin/sh\necho "listening at bore.pub:40001"\nsleep 5\n')
+    binary.chmod(0o755)
+    proc, url = launcher.start_bore_tunnel(7860)
+    try:
+        assert proc is not None and url == 'http://bore.pub:40001'
+    finally:
+        launcher._stop_process(proc)
+    monkeypatch.setenv('STUDIO_BORE_TUNNEL', '0')
+    assert launcher.start_bore_tunnel(7860) == (None, None)
